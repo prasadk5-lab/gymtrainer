@@ -38,6 +38,8 @@ function nav() {
   $('nav').innerHTML = '<a class="btn" href="#/">Find a trainer</a>' + (user
     ? `<a class="btn" href="#/dashboard">Dashboard</a><a class="btn" href="#/clients">Clients</a><a class="btn" href="#/profile">My profile</a>${admin ? '<a class="btn" href="#/admin">Admin</a>' : ''}<button data-act="logout">Sign out</button>`
     : '<button class="pri" data-act="login">Trainer sign in</button>');
+  const here = location.hash.split('/')[1] || '';
+  $('nav').querySelectorAll('a').forEach(a => { if (a.hash.slice(2) === here) a.setAttribute('aria-current', 'page'); });
 }
 
 /* ---------- public screens ---------- */
@@ -93,9 +95,19 @@ async function dashboardView() {
 
 function myProfileView() {
   const t = me || { certs: [], services: [] };
-  return `<section class="panel"><h1>${me ? 'My profile' : 'Create your profile'}</h1>${me ? `<p class="sub">Status: ${esc(me.status)}</p>` : ''}
-  <form data-form="profile"><div class="fields">${field('Name', 'name', t.name, 'text', 'required minlength="2"')}${field('Profile link name (small letters, numbers, -)', 'slug', t.slug, 'text', 'required pattern="[a-z0-9\\-]{3,40}"')}${field('Area or locality', 'area', t.area, 'text', 'required')}${field('City', 'city', t.city, 'text', 'required')}${field('Phone (shown publicly)', 'phone', t.phone, 'tel')}${field('Years of experience', 'years', t.years || 0, 'number', 'min="0" max="70"')}${field('Current gym', 'gym', t.gym)}${field('Gym timings', 'gym_timing', t.gym_timing)}${field('Specialisations', 'skills', t.skills)}<label>Photo<input type="file" name="photo" accept="image/*"></label></div>
-  ${area('About you', 'bio', t.bio)}${area('Certifications (one per line: name, issuer, year)', 'certs', (t.certs || []).join('\n'))}${area('Services (one per line: name = price)', 'services', (t.services || []).map(s => s.name + ' = ' + s.price).join('\n'))}<p><button class="pri">Save profile</button></p></form></section>`;
+  const hint = text => `placeholder="${text}"`;
+  const group = (title, note, body) => `<section class="panel"><h2>${title}</h2><p class="sub note">${note}</p>${body}</section>`;
+  const box = (label, name, value, example) => `<label>${label}<textarea name="${name}" placeholder="${example}">${esc(value)}</textarea></label>`;
+  return `<div class="hero"><h1>${me ? 'My profile' : 'Create your profile'}</h1><p>${me ? 'Status: <span class="pill">' + esc(me.status) + '</span>' : 'This is what clients see when they look for a trainer. It takes a few minutes.'}</p></div>
+  <form data-form="profile">
+  ${group('About you', 'Your name, photo and a short introduction.', `
+    <div class="photo">${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : '<span class="ava empty" aria-hidden="true">+</span>'}<label>Profile photo<input type="file" name="photo" accept="image/*"></label></div>
+    <div class="fields">${field('Full name', 'name', t.name, 'text', 'required minlength="2" ' + hint('Rahul Sharma'))}${field('Profile link name', 'slug', t.slug, 'text', 'required pattern="[a-z0-9\\-]{3,40}" title="3 to 40 small letters, numbers or -" ' + hint('rahul-sharma'))}${field('Phone (public)', 'phone', t.phone, 'tel', hint('98765 43210'))}${field('Years of experience', 'years', t.years || 0, 'number', 'min="0" max="70"')}</div>
+    ${box('Bio', 'bio', t.bio, 'How you train people and who you help best')}`)}
+  ${group('Where you train', 'Clients search by area and city.', `<div class="fields">${field('Area or locality', 'area', t.area, 'text', 'required ' + hint('Baner'))}${field('City', 'city', t.city, 'text', 'required ' + hint('Pune'))}${field('Current gym', 'gym', t.gym, 'text', hint('Iron House Fitness'))}${field('Gym timings', 'gym_timing', t.gym_timing, 'text', hint('6–11 am, 5–9 pm'))}</div>`)}
+  ${group('Skills and pricing', 'Put each certificate and service on its own line.', `${field('Specialisations', 'skills', t.skills, 'text', hint('Strength, Fat loss, Yoga'))}
+    <div class="fields two">${box('Certifications', 'certs', (t.certs || []).join('\n'), 'Personal Trainer, Institute name, 2022&#10;CPR and first aid, Institute name, 2025')}${box('Services and monthly price (₹)', 'services', (t.services || []).map(s => s.name + ' = ' + s.price).join('\n'), 'Personal training = 6000&#10;Online coaching = 2500')}</div>`)}
+  <p class="save"><button class="pri">Save profile</button></p></form>`;
 }
 
 async function clientsView() {
