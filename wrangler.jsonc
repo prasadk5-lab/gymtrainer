@@ -2,5 +2,6 @@
   // Tells Cloudflare to serve the files in ./public. "name" must match the project name in Cloudflare.
   "name": "gymtrainer",
   "compatibility_date": "2026-12-01",
+  "workers_dev": true,
   "assets": { "directory": "./public" }
 }
