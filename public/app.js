@@ -1,0 +1,249 @@
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const today = () => iso(new Date());
+const nice = s => s ? new Date(s.slice(0, 10) + 'T00:00').toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'}) : '';
+const money = n => '₹' + Number(n || 0).toLocaleString('en-IN');
+const field = (label, name, value = '', type = 'text', extra = '') => `<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
+const area = (label, name, value = '') => `<label>${label}<textarea name="${name}">${esc(value)}</textarea></label>`;
+const lines = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
+
+const cfg = window.CONFIG;
+let sb, user = null, me = null, admin = false, channel = null, turn = 0;
+
+function say(text) {
+  $('msg').textContent = text; $('msg').hidden = false;
+  clearTimeout(say.t); say.t = setTimeout(() => $('msg').hidden = true, 4000);
+}
+// Every database call goes through this so that errors are never silent.
+async function run(query) {
+  const { data, error } = await query;
+  if (error) { say(error.message); throw error; }
+  return data;
+}
+
+async function loadUser(session) {
+  user = session?.user || null; me = null; admin = false;
+  if (channel) { sb.removeChannel(channel); channel = null; }
+  if (!user) return;
+  me = await run(sb.from('trainers').select('*').eq('id', user.id).maybeSingle());
+  admin = !!(await run(sb.rpc('is_admin')));
+  // Live updates: a new request shows up without refreshing.
+  channel = sb.channel('requests').on('postgres_changes',
+    { event: 'INSERT', schema: 'public', table: 'requests', filter: 'trainer_id=eq.' + user.id },
+    p => { say('New request from ' + p.new.name); if (location.hash === '#/dashboard') render(); }).subscribe();
+}
+
+function nav() {
+  $('nav').innerHTML = '<a class="btn" href="#/">Find a trainer</a>' + (user
+    ? `<a class="btn" href="#/dashboard">Dashboard</a><a class="btn" href="#/clients">Clients</a><a class="btn" href="#/profile">My profile</a>${admin ? '<a class="btn" href="#/admin">Admin</a>' : ''}<button data-act="logout">Sign out</button>`
+    : '<button class="pri" data-act="login">Trainer sign in</button>');
+}
+
+/* ---------- public screens ---------- */
+let directory = [];
+function trainerRows(q = '', skill = '', max = '') {
+  const has = (a, b) => a.toLowerCase().includes(b.trim().toLowerCase());
+  const from = t => Math.min(...(t.services || []).map(s => Number(s.price)).filter(n => n > 0));
+  return directory.filter(t => has(t.area + ' ' + t.city, q) && has(t.skills, skill) && (!Number(max) || from(t) <= Number(max)))
+    .map(t => `<div class="row"><div><b>${esc(t.name)}</b><div class="sub">${esc([t.area, t.city, t.gym].filter(Boolean).join(', '))}</div><div class="sub">${esc(t.skills)}</div><div class="sub">${esc(t.years)} years, ${(t.certs || []).length} certifications${isFinite(from(t)) ? ', from ' + money(from(t)) : ''}</div></div><a class="btn" href="#/t/${esc(t.slug)}">View profile</a></div>`).join('')
+    || '<p class="sub">No trainers found. Try a wider area or budget.</p>';
+}
+async function searchView() {
+  directory = await run(sb.from('trainers').select('*').eq('status', 'approved').order('name').limit(500));
+  return `<section class="panel"><h1>Find a gym trainer near you</h1><form data-form="search" class="fields">${field('Area or city', 'q')}${field('Goal or speciality', 'skill')}${field('Monthly budget up to (₹)', 'max', '', 'number', 'min="0"')}</form><div id="results">${trainerRows()}</div></section>`;
+}
+
+function profileCard(t) {
+  return `<section class="panel">${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : ''}<h1>${esc(t.name)}</h1>
+  <p class="sub">${esc([t.gym, t.area, t.city].filter(Boolean).join(', '))}${t.gym_timing ? '<br>Timings: ' + esc(t.gym_timing) : ''}</p>
+  <p><b>${esc(t.years)}</b> years of experience, <b>${(t.certs || []).length}</b> certifications</p>
+  <p>${esc(t.skills)}</p><p class="pre">${esc(t.bio)}</p>
+  ${(t.certs || []).length ? '<h2>Certifications</h2>' + t.certs.map(c => `<div class="row"><div>${esc(c)}</div></div>`).join('') : ''}
+  ${(t.services || []).length ? '<h2>Services</h2>' + t.services.map(s => `<div class="row"><div>${esc(s.name)}</div><b>${money(s.price)}</b></div>`).join('') : ''}
+  ${t.phone ? `<p>Phone: ${esc(t.phone)}</p>` : ''}</section>`;
+}
+async function trainerView(slug) {
+  const t = await run(sb.from('trainers').select('*').eq('slug', slug).maybeSingle());
+  if (!t) return '<section class="panel"><p>This trainer profile is not available.</p></section>';
+  return profileCard(t) + `<section class="panel"><h2>Book a free trial or ask to join</h2>
+  <form data-form="request" data-trainer="${esc(t.id)}" class="fields">${field('Your name', 'name', '', 'text', 'required minlength="2"')}${field('Your phone', 'phone', '', 'tel', 'required pattern="\\+?[0-9 ]{10,15}"')}${field('Your goal', 'goal')}<label>I want<select name="type"><option value="trial">Free trial session</option><option value="enquiry">Joining enquiry</option></select></label>${field('Preferred date', 'preferred_date', '', 'date', `min="${today()}"`)}
+  <label><input type="checkbox" required style="width:auto"> Share my name and phone with this trainer</label><button class="pri">Send request</button></form></section>`;
+}
+
+/* ---------- trainer screens ---------- */
+async function dashboardView() {
+  const [requests, clients, present] = await Promise.all([
+    run(sb.from('requests').select('*').eq('trainer_id', user.id).order('created_at', { ascending: false }).limit(100)),
+    run(sb.from('clients').select('*').eq('active', true).order('name')),
+    run(sb.from('attendance').select('client_id').eq('day', today()))
+  ]);
+  const here = new Set(present.map(a => a.client_id));
+  const soon = iso(new Date(Date.now() + 7 * 864e5));
+  const due = clients.filter(c => c.fee_due && c.fee_due <= soon);
+  const link = location.origin + '/#/t/' + me.slug;
+  return `<section class="panel"><h2>Your public profile</h2>${me.status === 'approved'
+    ? `<p><a href="#/t/${esc(me.slug)}">${esc(link)}</a></p><button data-act="copy" data-text="${esc(link)}">Copy link</button><p><span class="qr" data-qr="${esc(link)}"></span></p>`
+    : `<p>Status: <b>${esc(me.status)}</b>. Clients can see you after an admin approves your profile.</p>`}</section>
+  <section class="panel"><h2>Requests</h2>${requests.map(r => `<div class="row"><div><b>${esc(r.name)}</b> <span class="sub">${r.type === 'trial' ? 'Free trial' : 'Enquiry'}, ${nice(r.created_at)}</span><div><a href="tel:${esc(r.phone)}">${esc(r.phone)}</a></div><div class="sub">${esc([r.goal, r.preferred_date && 'Wants ' + nice(r.preferred_date)].filter(Boolean).join(', '))}</div></div>
+    <label>Status<select data-status="${esc(r.id)}">${['new','contacted','joined','closed'].map(s => `<option ${s === r.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>`).join('') || '<p class="sub">No requests yet. Share your profile link.</p>'}</section>
+  <section class="panel"><h2>Attendance today (${here.size} of ${clients.length})</h2>${clients.map(c => `<div class="row"><div><a href="#/client/${c.id}">${esc(c.name)}</a></div><button data-act="mark" data-id="${c.id}" data-on="${here.has(c.id) ? 1 : ''}" class="${here.has(c.id) ? 'pri' : ''}">${here.has(c.id) ? 'Present ✓' : 'Mark present'}</button></div>`).join('') || '<p class="sub">No active clients yet.</p>'}</section>
+  <section class="panel"><h2>Fees due</h2>${due.map(c => `<div class="row"><div><a href="#/client/${c.id}">${esc(c.name)}</a><div class="sub">${money(c.monthly_fee)}, ${c.fee_due < today() ? 'overdue since' : 'due'} ${nice(c.fee_due)}</div></div></div>`).join('') || '<p class="sub">Nothing due in the next 7 days.</p>'}</section>`;
+}
+
+function myProfileView() {
+  const t = me || { certs: [], services: [] };
+  return `<section class="panel"><h1>${me ? 'My profile' : 'Create your profile'}</h1>${me ? `<p class="sub">Status: ${esc(me.status)}</p>` : ''}
+  <form data-form="profile"><div class="fields">${field('Name', 'name', t.name, 'text', 'required minlength="2"')}${field('Profile link name (small letters, numbers, -)', 'slug', t.slug, 'text', 'required pattern="[a-z0-9\\-]{3,40}"')}${field('Area or locality', 'area', t.area, 'text', 'required')}${field('City', 'city', t.city, 'text', 'required')}${field('Phone (shown publicly)', 'phone', t.phone, 'tel')}${field('Years of experience', 'years', t.years || 0, 'number', 'min="0" max="70"')}${field('Current gym', 'gym', t.gym)}${field('Gym timings', 'gym_timing', t.gym_timing)}${field('Specialisations', 'skills', t.skills)}<label>Photo<input type="file" name="photo" accept="image/*"></label></div>
+  ${area('About you', 'bio', t.bio)}${area('Certifications (one per line: name, issuer, year)', 'certs', (t.certs || []).join('\n'))}${area('Services (one per line: name = price)', 'services', (t.services || []).map(s => s.name + ' = ' + s.price).join('\n'))}<p><button class="pri">Save profile</button></p></form></section>`;
+}
+
+async function clientsView() {
+  const clients = await run(sb.from('clients').select('*').order('name'));
+  return `<section class="panel"><h2>Clients (${clients.length})</h2>${clients.map(c => `<div class="row"><div><a href="#/client/${c.id}">${esc(c.name)}</a>${c.active ? '' : ' <span class="sub">(inactive)</span>'}<div class="sub">${esc(c.goal)}</div></div><span class="sub">${c.fee_due ? 'Due ' + nice(c.fee_due) : ''}</span></div>`).join('') || '<p class="sub">No clients yet.</p>'}</section>
+  <section class="panel"><h2>Add a client</h2><form data-form="client" class="fields">${field('Name', 'name', '', 'text', 'required')}${field('Phone', 'phone', '', 'tel')}${field('Goal', 'goal')}${field('Monthly fee (₹)', 'monthly_fee', '', 'number', 'min="0"')}${field('Fee due on', 'fee_due', today(), 'date')}<button class="pri">Add client</button></form></section>`;
+}
+
+async function clientView(id) {
+  const c = await run(sb.from('clients').select('*').eq('id', id).maybeSingle());
+  if (!c) return '<section class="panel"><p>Client not found.</p></section>';
+  const [days, weights, payments] = await Promise.all([
+    run(sb.from('attendance').select('day').eq('client_id', id).order('day', { ascending: false }).limit(30)),
+    run(sb.from('weigh_ins').select('*').eq('client_id', id).order('day', { ascending: false }).limit(50)),
+    run(sb.from('payments').select('*').eq('client_id', id).order('paid_on', { ascending: false }).limit(50))
+  ]);
+  return `<section class="panel"><h1>${esc(c.name)}</h1><form data-form="edit" data-id="${c.id}"><div class="fields">${field('Name', 'name', c.name, 'text', 'required')}${field('Phone', 'phone', c.phone, 'tel')}${field('Goal', 'goal', c.goal)}${field('Monthly fee (₹)', 'monthly_fee', c.monthly_fee, 'number', 'min="0"')}${field('Fee due on', 'fee_due', c.fee_due, 'date')}<label>Status<select name="active"><option value="1">Active</option><option value="" ${c.active ? '' : 'selected'}>Inactive</option></select></label></div>
+  ${area('Workout plan', 'workout', c.workout)}${area('Diet plan', 'diet', c.diet)}<p class="acts"><button class="pri">Save</button><button type="button" class="del" data-act="delete" data-id="${c.id}">Delete client</button></p></form></section>
+  <section class="panel"><h2>Attendance</h2><p class="sub">${days.map(d => nice(d.day)).join(' · ') || 'No visits yet.'}</p><form data-form="visit" data-id="${c.id}" class="fields">${field('Add a visit', 'day', today(), 'date', `required max="${today()}"`)}<button>Add</button></form></section>
+  <section class="panel"><h2>Progress</h2><form data-form="weigh" data-id="${c.id}" class="fields">${field('Date', 'day', today(), 'date', 'required')}${field('Weight (kg)', 'kg', '', 'number', 'required step="0.1" min="1" max="499"')}${field('Note', 'note')}<button class="pri">Save</button></form>${weights.map(w => `<div class="row"><div>${nice(w.day)}: <b>${esc(w.kg)} kg</b> <span class="sub">${esc(w.note)}</span></div></div>`).join('')}</section>
+  <section class="panel"><h2>Fees</h2><form data-form="pay" data-id="${c.id}" class="fields">${field('Amount (₹)', 'amount', c.monthly_fee || '', 'number', 'required min="1"')}${field('Paid on', 'paid_on', today(), 'date', 'required')}${field('Months covered', 'months', 1, 'number', 'required min="1" max="24"')}<button class="pri">Record payment</button></form>${payments.map(p => `<div class="row"><div><b>${money(p.amount)}</b> on ${nice(p.paid_on)}, ${esc(p.months)} month(s)</div></div>`).join('')}</section>`;
+}
+
+async function adminView() {
+  const all = await run(sb.from('trainers').select('*').order('created_at', { ascending: false }));
+  return '<h1>Approve trainers</h1>' + (all.map(t => `${profileCard(t)}<p class="acts">Status: <b>${esc(t.status)}</b><button class="pri" data-act="review" data-id="${t.id}" data-to="approved">Approve</button><button class="del" data-act="review" data-id="${t.id}" data-to="rejected">Reject or hide</button></p>`).join('') || '<p>No trainers yet.</p>');
+}
+
+/* ---------- routing ---------- */
+async function render() {
+  const mine = ++turn;
+  nav();
+  const [, page = '', arg] = location.hash.split('/');
+  let html;
+  try {
+    const needsLogin = ['dashboard','profile','clients','client','admin'].includes(page);
+    if (needsLogin && !user) html = '<section class="panel"><p>Please sign in to continue.</p><button class="pri" data-act="login">Sign in with Google</button></section>';
+    else if (needsLogin && !me && page !== 'admin') html = myProfileView();
+    else if (page === 't') html = await trainerView(arg);
+    else if (page === 'dashboard') html = await dashboardView();
+    else if (page === 'profile') html = myProfileView();
+    else if (page === 'clients') html = await clientsView();
+    else if (page === 'client') html = await clientView(arg);
+    else if (page === 'admin' && admin) html = await adminView();
+    else html = await searchView();
+  } catch (e) {
+    console.error(e);
+    html = '<section class="panel"><p>This page could not load. Check your connection and refresh.</p></section>';
+  }
+  if (mine !== turn) return; // a newer screen was requested meanwhile
+  $('main').innerHTML = html;
+  if (window.QRCode) document.querySelectorAll('[data-qr]').forEach(el => new QRCode(el, { text: el.dataset.qr, width: 160, height: 160 }));
+}
+
+async function uploadPhoto(file) {
+  const img = await createImageBitmap(file);
+  const side = Math.min(img.width, img.height), canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 400;
+  canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 400, 400);
+  const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', .8));
+  const path = user.id + '/photo.jpg';
+  await run(sb.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' }));
+  return sb.storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now();
+}
+
+async function submit(form) {
+  const v = Object.fromEntries(new FormData(form));
+  const kind = form.dataset.form, id = form.dataset.id;
+  if (kind === 'request') {
+    // No .select() here: visitors may send a request but never read the table.
+    await run(sb.from('requests').insert({ ...v, preferred_date: v.preferred_date || null, trainer_id: form.dataset.trainer }));
+    form.reset(); say('Request sent. The trainer will contact you.'); return;
+  }
+  if (kind === 'profile') {
+    const file = v.photo; delete v.photo;
+    const row = { ...v, years: Number(v.years) || 0, certs: lines(v.certs),
+      services: lines(v.services).map(l => { const at = l.lastIndexOf('='); return at < 0 ? { name: l, price: 0 } : { name: l.slice(0, at).trim(), price: Number(l.slice(at + 1).replace(/[^0-9.]/g, '')) || 0 }; }) };
+    if (file && file.size) row.photo_url = await uploadPhoto(file);
+    const query = me ? sb.from('trainers').update(row).eq('id', user.id) : sb.from('trainers').insert({ ...row, id: user.id });
+    const { data, error } = await query.select().single();
+    if (error) { say(error.code === '23505' ? 'That profile link name is taken. Try another.' : error.message); return; }
+    me = data; say('Profile saved.');
+  }
+  if (kind === 'client') await run(sb.from('clients').insert({ ...v, monthly_fee: Number(v.monthly_fee) || 0, fee_due: v.fee_due || null }));
+  if (kind === 'edit') { await run(sb.from('clients').update({ ...v, monthly_fee: Number(v.monthly_fee) || 0, fee_due: v.fee_due || null, active: !!v.active }).eq('id', id)); say('Saved.'); }
+  if (kind === 'visit') await run(sb.from('attendance').upsert({ client_id: id, day: v.day }, { onConflict: 'client_id,day', ignoreDuplicates: true }));
+  if (kind === 'weigh') await run(sb.from('weigh_ins').insert({ ...v, kg: Number(v.kg), client_id: id }));
+  if (kind === 'pay') { const next = await run(sb.rpc('record_payment', { p_client: id, p_amount: Number(v.amount), p_paid_on: v.paid_on, p_months: Number(v.months) })); say('Payment saved. Next due ' + nice(next) + '.'); }
+  await render();
+}
+
+const login = () => run(sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } }));
+
+async function act(button) {
+  const { act: what, id, to } = button.dataset;
+  if (what === 'login') return login();
+  if (what === 'logout') { await sb.auth.signOut(); location.hash = '#/'; return; }
+  if (what === 'copy') return navigator.clipboard.writeText(button.dataset.text).then(() => say('Link copied.'));
+  if (what === 'mark') {
+    if (button.dataset.on) await run(sb.from('attendance').delete().eq('client_id', id).eq('day', today()));
+    else await run(sb.from('attendance').insert({ client_id: id, day: today() }));
+  }
+  if (what === 'delete') {
+    if (!confirm('Delete this client and all their records?')) return;
+    await run(sb.from('clients').delete().eq('id', id)); location.hash = '#/clients'; return;
+  }
+  if (what === 'review') await run(sb.from('trainers').update({ status: to }).eq('id', id));
+  await render();
+}
+
+async function start() {
+  document.title = cfg.appName + ': find a gym trainer near you';
+  $('brand').textContent = cfg.appName;
+  if (!cfg.supabaseUrl || !cfg.supabaseKey || !window.supabase) {
+    $('main').innerHTML = '<section class="panel"><h1>Almost ready</h1><p>Add your Supabase URL and publishable key in <b>public/config.js</b>, then deploy again.</p></section>';
+    return;
+  }
+  sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, { auth: { flowType: 'pkce' } });
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]');
+    if (b) act(b).catch(console.error);
+  });
+  document.addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.target, button = form.querySelector('button');
+    if (form.dataset.form === 'search') return;
+    if (button) button.disabled = true; // stops double saving
+    try { await submit(form); } catch (err) { console.error(err); }
+    if (button) button.disabled = false;
+  });
+  document.addEventListener('input', e => {
+    const form = e.target.closest('[data-form="search"]');
+    if (form) { const v = new FormData(form); $('results').innerHTML = trainerRows(v.get('q'), v.get('skill'), v.get('max')); }
+  });
+  document.addEventListener('change', e => {
+    const id = e.target.dataset.status;
+    if (id) run(sb.from('requests').update({ status: e.target.value }).eq('id', id)).then(() => say('Status saved.')).catch(console.error);
+  });
+  window.addEventListener('hashchange', render);
+
+  const session = (await run(sb.auth.getSession())).session;
+  await loadUser(session).catch(console.error);
+  if (user && !location.hash) history.replaceState(null, '', location.pathname + '#/dashboard');
+  await render();
+  sb.auth.onAuthStateChange((event, s) => {
+    if ((s?.user?.id || null) === (user?.id || null)) return;
+    // Run outside the callback: Supabase calls made inside it can hang.
+    setTimeout(() => loadUser(s).then(render).catch(console.error), 0);
+  });
+}
+start().catch(e => { console.error(e); $('main').innerHTML = '<p>Could not start the app. Refresh and try again.</p>'; });

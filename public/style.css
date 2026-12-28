@@ -1,0 +1,27 @@
+:root{--bg:#f2f4f6;--card:#fff;--ink:#17202a;--mute:#5b6773;--line:#d8dee4;--acc:#1f57c3;--on:#fff;--bad:#b3261e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10151b;--card:#19212a;--ink:#e8edf2;--mute:#9aa7b4;--line:#2d3844;--acc:#7ea8ff;--on:#0c1322;--bad:#ff8a80;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:16px}
+header,nav,.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+header{justify-content:space-between}
+.brand{font-size:26px;font-weight:800;color:var(--ink);text-decoration:none}
+a{color:var(--acc)}
+h1,h2{line-height:1.2;margin:0 0 10px}h1{font-size:28px}h2{font-size:20px}
+button,.btn{font:600 15px system-ui,sans-serif;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 14px;cursor:pointer;text-decoration:none}
+.pri{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.del{color:var(--bad)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:14px}
+.fields{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));align-items:end}
+label{display:block;font-size:14px;color:var(--mute)}
+input,select,textarea{width:100%;font:16px system-ui,sans-serif;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+textarea{min-height:90px}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:10px 0}
+.row>div:first-child{flex:1;min-width:160px;overflow-wrap:anywhere}
+.sub{color:var(--mute);font-size:14px}
+.pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.ava{width:88px;height:88px;border-radius:50%;object-fit:cover}
+.qr{background:#fff;padding:12px;display:inline-block}
+footer{margin:24px 0;font-size:14px}
+#msg{position:fixed;left:16px;right:16px;bottom:16px;margin:auto;max-width:420px;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:8px}
