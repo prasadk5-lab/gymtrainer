@@ -38,7 +38,7 @@ function nav() {
   $('nav').innerHTML = '<a class="btn" href="#/">Find a trainer</a>' + (user
     ? `<a class="btn" href="#/dashboard">Dashboard</a><a class="btn" href="#/clients">Clients</a><a class="btn" href="#/profile">My profile</a>${admin ? '<a class="btn" href="#/admin">Admin</a>' : ''}<button data-act="logout">Sign out</button>`
     : '<button class="pri" data-act="login">Trainer sign in</button>');
-  $('nav').insertAdjacentHTML('beforeend', '<button data-act="theme" aria-label="Switch light or dark mode">◐</button>');
+  $('nav').insertAdjacentHTML('beforeend', '<span class="modes" role="group" aria-label="Display mode">' + [['light', '☀', 'Light mode'], ['dark', '☾', 'Dark mode'], ['game', '🎮', 'Game mode']].map(([m, i, l]) => `<button data-act="theme" data-mode="${m}" aria-label="${l}" title="${l}">${i}</button>`).join('') + '</span>');
   const here = location.hash.split('/')[1] || '';
   $('nav').querySelectorAll('a').forEach(a => { if (a.hash.slice(2) === here) a.setAttribute('aria-current', 'page'); });
 }
@@ -238,8 +238,7 @@ async function act(button) {
   if (what === 'find') { document.querySelector('[data-form="search"]').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   if (what === 'theme') {
     const root = document.documentElement;
-    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-    root.dataset.theme = dark ? 'light' : 'dark';
+    root.dataset.theme = button.dataset.mode;
     try { localStorage.setItem('theme', root.dataset.theme); } catch {}
     return;
   }
