@@ -128,3 +128,13 @@ figcaption{padding:12px 4px 2px}figcaption span{display:block}
 :root[data-theme=game] :is(.lux,.show) .btn{color:#1e3a2b;border-color:#1e3a2b;background:#fbfcef}
 :root[data-theme=game] .lux .tags span{background:#e1eabb}
 :root[data-theme=game] :is(.lux img,.lux .art,.show>img){border-radius:0;border:3px solid #1e3a2b}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.pick label{position:relative;margin:0}
+.pick input{position:absolute;opacity:0;width:1px;height:1px}
+.pick span{display:block;border:1px solid var(--line);border-radius:99px;padding:10px 16px;cursor:pointer;background:var(--field)}
+.pick input:checked+span{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.pick input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}
+.stepbar{display:flex;gap:8px}
+.stepbar span{flex:1;border-top:4px solid var(--line);padding-top:6px;font-weight:600}
+.stepbar .on{border-color:var(--acc)}
+form .save:not(.last){display:none}

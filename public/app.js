@@ -45,12 +45,13 @@ function nav() {
 
 /* ---------- public screens ---------- */
 let directory = [];
-function trainerRows(q = '', skill = '', max = '') {
+const MODES = [['mode_gym', 'At the gym'], ['mode_home', 'At home'], ['mode_online', 'Online']];
+function trainerRows(q = '', skill = '', max = '', mode = '') {
   const has = (a, b) => a.toLowerCase().includes(b.trim().toLowerCase());
   const from = t => Math.min(...(t.services || []).map(s => Number(s.price)).filter(n => n > 0));
-  return directory.filter(t => has(t.area + ' ' + t.city, q) && has(t.skills, skill) && (!Number(max) || from(t) <= Number(max)))
+  return directory.filter(t => (!mode || String(t.modes || '').includes(mode)) && has(t.area + ' ' + t.city, q) && has(t.skills, skill) && (!Number(max) || from(t) <= Number(max)))
     .map(t => `<article class="card"><div class="who">${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : `<span class="ava empty" aria-hidden="true">${esc(String(t.name).charAt(0))}</span>`}<div><h3>${esc(t.name)}</h3><div class="sub">${esc([t.area, t.city, t.gym].filter(Boolean).join(', '))}</div></div></div>
-      <div class="tags">${String(t.skills || '').split(',').map(x => x.trim()).filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="sub">${esc(t.years)} years, ${(t.certs || []).length} certifications</div>
+      <div class="tags">${String(t.skills || '').split(',').map(x => x.trim()).filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="sub">${esc(t.years)} years, ${(t.certs || []).length} certifications</div>${t.modes || t.languages ? `<div class="sub">${esc([t.modes, t.languages].filter(Boolean).join(' · '))}</div>` : ''}
       <div class="foot"><b>${isFinite(from(t)) ? 'From ' + money(from(t)) : 'Ask for price'}</b><a class="btn pri" href="#/t/${esc(t.slug)}">View profile</a></div></article>`).join('')
     || '<p class="sub">No trainers found. Try a wider area or budget.</p>';
 }
@@ -64,22 +65,39 @@ async function searchView() {
   directory = await run(sb.from('trainers').select('*').eq('status', 'approved').order('name').limit(500));
   return `<section class="hero2"><div><h1>Find a gym trainer who fits your <em>goal</em>, budget and area.</h1><p>Compare experience, certifications and monthly price, then ask for a free trial.</p>
   <p class="acts"><button class="pri" data-act="find">Find a trainer</button>${user ? '<a class="btn" href="#/dashboard">My dashboard</a>' : '<button data-act="login">I am a trainer</button>'}</p></div>${heroCard()}</section>
-  <form data-form="search" class="fields search">${field('Area or city', 'q')}${field('Goal or speciality', 'skill')}${field('Monthly budget up to (₹)', 'max', '', 'number', 'min="0"')}</form>
+  <form data-form="search" class="fields search">${field('Area or city', 'q')}${field('Goal or speciality', 'skill')}${field('Monthly budget up to (₹)', 'max', '', 'number', 'min="0"')}<label>Training mode<select name="mode"><option value="">Any</option>${MODES.map(m => `<option>${m[1]}</option>`).join('')}</select></label></form>
   <div id="results" class="cards">${trainerRows()}</div>
   <section class="band"><h2>How it works</h2><ol class="timeline"><li><b>Search your area</b>Filter by goal and budget.</li><li><b>Compare profiles</b>See services, prices and certifications.</li><li><b>Ask for a trial</b>Send your name and phone to the trainer.</li></ol></section>
   <section class="cta"><div><h2>Are you a trainer?</h2><p>Create your profile and keep track of clients, attendance and fees.</p></div>${user ? '<a class="btn" href="#/profile">My profile</a>' : '<button data-act="login">Trainer sign in</button>'}</section>`;
 }
 
+function social(value, site) {
+  let v = String(value || '').trim();
+  if (!v) return '';
+  if (/^@?[A-Za-z0-9._]+$/.test(v) && !v.includes('.com')) v = `https://www.${site}.com/${v.replace(/^@/, '')}`;
+  else if (!/^https?:/i.test(v)) v = 'https://' + v;
+  try {
+    const url = new URL(v);
+    const host = url.hostname.replace(/^(www|m)\./, '');
+    return host === site + '.com' && url.pathname.length > 1 ? 'https://www.' + host + url.pathname + url.search : '';
+  } catch { return ''; }
+}
+function whatsapp(phone) {
+  let n = String(phone || '').replace(/\D/g, '').replace(/^0+/, '');
+  if (n.length === 10) n = '91' + n;
+  return n.length >= 11 ? `https://wa.me/${n}?text=${encodeURIComponent('Hi, I want a free trial.')}` : '';
+}
 function profileCard(t) {
   const skills = String(t.skills || '').split(',').map(x => x.trim()).filter(Boolean);
   const prices = (t.services || []).map(x => Number(x.price)).filter(n => n > 0);
   const stats = [[esc(t.years), 'Years experience'], [(t.certs || []).length, 'Certifications'], [prices.length ? money(Math.min(...prices)) : 'Ask', 'Starting price']];
   return `<section class="lux"><div><p class="eyebrow">${esc([t.gym, t.area, t.city].filter(Boolean).join(' · '))}</p><h1>${esc(t.name)}</h1>
     <div class="tags">${skills.map(x => `<span>${esc(x)}</span>`).join('')}</div>
-    <p class="acts"><button class="pri" data-act="book">Book a free trial</button>${t.phone ? `<a class="btn" href="tel:${esc(t.phone)}">Call ${esc(t.phone)}</a>` : ''}</p></div>
+    <p class="acts"><button class="pri" data-act="book">Book a free trial</button>${whatsapp(t.phone) ? `<a class="btn" href="${whatsapp(t.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${t.phone ? `<a class="btn" href="tel:${esc(t.phone)}">Call ${esc(t.phone)}</a>` : ''}${[['instagram', 'Instagram'], ['facebook', 'Facebook']].map(([k, label]) => social(t[k], k) ? `<a class="btn" href="${esc(social(t[k], k))}" target="_blank" rel="noopener nofollow">${label}</a>` : '').join('')}</p></div>
     ${t.photo_url ? `<img src="${esc(t.photo_url)}" alt="">` : `<div class="art" aria-hidden="true">${esc(String(t.name).charAt(0))}</div>`}</section>
   <div class="tiles">${stats.map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join('')}</div>
   ${t.bio || t.gym_timing ? `<section class="band"><h2>About</h2><p class="pre lead">${esc(t.bio)}</p>${t.gym_timing ? `<p class="sub">Timings: ${esc(t.gym_timing)}</p>` : ''}</section>` : ''}
+  ${t.languages || t.modes || t.slots || t.audience ? '<section class="band"><h2>Is this trainer right for you?</h2><div class="cards">' + [['Training mode', t.modes], ['Available slots', t.slots], ['Who I train', t.audience], ['Languages', t.languages]].filter(x => x[1]).map(([k, v]) => `<article class="card"><h3>${k}</h3><span>${esc(v)}</span></article>`).join('') + '</div></section>' : ''}
   ${(t.services || []).length ? '<section class="band"><h2>Services</h2><div class="cards">' + t.services.map(x => `<article class="card price"><h3>${esc(x.name)}</h3><b>${money(x.price)}</b><span class="sub">per month</span></article>`).join('') + '</div></section>' : ''}
   ${(t.certs || []).length ? '<section class="band"><h2>Certifications</h2><ul class="timeline">' + t.certs.map(c => `<li><b>${esc(c)}</b></li>`).join('') + '</ul></section>' : ''}`;
 }
@@ -117,25 +135,59 @@ async function dashboardView() {
     ? `<p><a href="#/t/${esc(me.slug)}">${esc(link)}</a></p><button data-act="copy" data-text="${esc(link)}">Copy link</button><p><span class="qr" data-qr="${esc(link)}"></span></p>`
     : `<p>Status: <b>${esc(me.status)}</b>. Clients can see you after an admin approves your profile.</p>`}</section>
   <section class="panel"><h2>Requests</h2>${requests.map(r => `<div class="row"><div><b>${esc(r.name)}</b> <span class="sub">${r.type === 'trial' ? 'Free trial' : 'Enquiry'}, ${nice(r.created_at)}</span><div><a href="tel:${esc(r.phone)}">${esc(r.phone)}</a></div><div class="sub">${esc([r.goal, r.preferred_date && 'Wants ' + nice(r.preferred_date)].filter(Boolean).join(', '))}</div></div>
-    <label>Status<select data-status="${esc(r.id)}">${['new','contacted','joined','closed'].map(s => `<option ${s === r.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>`).join('') || '<p class="sub">No requests yet. Share your profile link.</p>'}</section>
+    <label>Status<select data-status="${esc(r.id)}">${['new','contacted','joined','closed'].map(s => `<option ${s === r.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>${clients.some(c => c.phone === r.phone && c.name === r.name) ? '<span class="sub">In Clients ✓</span>' : `<button data-act="convert" data-id="${esc(r.id)}">Add as client</button>`}</div>`).join('') || '<p class="sub">No requests yet. Share your profile link.</p>'}</section>
   <section class="panel"><h2>Attendance today (${here.size} of ${clients.length})</h2>${clients.map(c => `<div class="row"><div><a href="#/client/${c.id}">${esc(c.name)}</a></div><button data-act="mark" data-id="${c.id}" data-on="${here.has(c.id) ? 1 : ''}" class="${here.has(c.id) ? 'pri' : ''}">${here.has(c.id) ? 'Present ✓' : 'Mark present'}</button></div>`).join('') || '<p class="sub">No active clients yet.</p>'}</section>
   <section class="panel"><h2>Fees due</h2>${due.map(c => `<div class="row"><div><a href="#/client/${c.id}">${esc(c.name)}</a><div class="sub">${money(c.monthly_fee)}, ${c.fee_due < today() ? 'overdue since' : 'due'} ${nice(c.fee_due)}</div></div></div>`).join('') || '<p class="sub">Nothing due in the next 7 days.</p>'}</section>`;
 }
 
+const CHOICES = {
+  skills: ['Strength', 'Fat loss', 'Muscle gain', 'Yoga', 'CrossFit', 'Cardio'],
+  slots: ['Early morning', 'Morning', 'Afternoon', 'Evening', 'Weekends'],
+  audience: ['Beginners', 'Women', 'Men', 'Seniors', 'After injury'],
+  languages: ['English', 'Hindi', 'Marathi']
+};
+const list = text => String(text || '').split(',').map(x => x.trim()).filter(Boolean);
+function chips(title, key, value) {
+  const chosen = list(value), known = CHOICES[key];
+  return `<p><b>${title}</b></p><div class="pick">${known.map((o, i) => `<label><input type="checkbox" name="chip_${key}_${i}" value="${o}" ${chosen.includes(o) ? 'checked' : ''}><span>${o}</span></label>`).join('')}</div>
+    <label>Other (optional)<input name="other_${key}" value="${esc(chosen.filter(x => !known.includes(x)).join(', '))}"></label>`;
+}
+function showStep(form, n) {
+  form.querySelectorAll('[data-step]').forEach(x => { x.hidden = x.dataset.step !== String(n); });
+  form.querySelectorAll('.stepbar span').forEach((x, i) => x.classList.toggle('on', i < n));
+  form.querySelector('.save').classList.toggle('last', n === 3);
+}
+document.addEventListener('invalid', e => { const step = e.target.closest('[data-step]'); if (step && step.hidden) showStep(step.closest('form'), Number(step.dataset.step)); }, true);
 function myProfileView() {
   const t = me || { certs: [], services: [] };
   const hint = text => `placeholder="${text}"`;
-  const group = (title, note, body) => `<section class="panel"><h2>${title}</h2><p class="sub note">${note}</p>${body}</section>`;
   const box = (label, name, value, example) => `<label>${label}<textarea name="${name}" placeholder="${example}">${esc(value)}</textarea></label>`;
-  return `<div class="hero"><h1>${me ? 'My profile' : 'Create your profile'}</h1><p>${me ? 'Status: <span class="pill">' + esc(me.status) + '</span>' : 'This is what clients see when they look for a trainer. It takes a few minutes.'}</p></div>
+  const all = t.services || [];
+  const price = n => (all.find(x => x.name === n) || {}).price || '';
+  const others = all.filter(x => !['Personal training', 'Online coaching'].includes(x.name)).map(x => x.name + ' = ' + x.price).join('\n');
+  const next = n => `<button type="button" class="pri" data-act="step" data-to="${n}">Next</button>`;
+  const back = n => `<button type="button" data-act="step" data-to="${n}">Back</button>`;
+  return `<div class="hero"><h1>${me ? 'My profile' : 'Create your profile'}</h1><p>${me ? 'Status: <span class="pill">' + esc(me.status) + '</span>' : 'Three short steps.'}</p></div>
   <form data-form="profile">
-  ${group('About you', 'Your name, photo and a short introduction.', `
-    <div class="photo">${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : '<span class="ava empty" aria-hidden="true">+</span>'}<label>Profile photo<input type="file" name="photo" accept="image/*"></label></div>
-    <div class="fields">${field('Full name', 'name', t.name, 'text', 'required minlength="2" ' + hint('Rahul Sharma'))}${field('Profile link name', 'slug', t.slug, 'text', 'required pattern="[a-z0-9\\-]{3,40}" title="3 to 40 small letters, numbers or -" ' + hint('rahul-sharma'))}${field('Phone (public)', 'phone', t.phone, 'tel', hint('98765 43210'))}${field('Years of experience', 'years', t.years || 0, 'number', 'min="0" max="70"')}</div>
-    ${box('Bio', 'bio', t.bio, 'How you train people and who you help best')}`)}
-  ${group('Where you train', 'Clients search by area and city.', `<div class="fields">${field('Area or locality', 'area', t.area, 'text', 'required ' + hint('Baner'))}${field('City', 'city', t.city, 'text', 'required ' + hint('Pune'))}${field('Current gym', 'gym', t.gym, 'text', hint('Iron House Fitness'))}${field('Gym timings', 'gym_timing', t.gym_timing, 'text', hint('6–11 am, 5–9 pm'))}</div>`)}
-  ${group('Skills and pricing', 'Put each certificate and service on its own line.', `${field('Specialisations', 'skills', t.skills, 'text', hint('Strength, Fat loss, Yoga'))}
-    <div class="fields two">${box('Certifications', 'certs', (t.certs || []).join('\n'), 'Personal Trainer, Institute name, 2022&#10;CPR and first aid, Institute name, 2025')}${box('Services and monthly price (₹)', 'services', (t.services || []).map(s => s.name + ' = ' + s.price).join('\n'), 'Personal training = 6000&#10;Online coaching = 2500')}</div>`)}
+  <p class="stepbar"><span class="on">1. You</span><span>2. Training</span><span>3. Price</span></p>
+  <section class="panel" data-step="1"><h2>About you</h2>
+    <div class="photo">${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : '<span class="ava empty" aria-hidden="true">+</span>'}<label>Your photo<input type="file" name="photo" accept="image/*"></label></div>
+    <div class="fields">${field('Your name', 'name', t.name, 'text', 'required minlength="2" ' + hint('Rahul Sharma'))}${field('Mobile number', 'phone', t.phone, 'tel', 'required pattern="\\+?[0-9 ]{10,15}" ' + hint('98765 43210'))}${field('Years of experience', 'years', t.years || 0, 'number', 'min="0" max="70"')}</div>
+    <p class="acts">${next(2)}</p></section>
+  <section class="panel" data-step="2" hidden><h2>Your training</h2>
+    <div class="fields">${field('Area', 'area', t.area, 'text', 'required ' + hint('Baner'))}${field('City', 'city', t.city, 'text', 'required ' + hint('Pune'))}${field('Gym name', 'gym', t.gym)}</div>
+    ${chips('What do you teach?', 'skills', t.skills)}
+    <p><b>Where do you train?</b></p><div class="pick">${MODES.map(([k, l]) => `<label><input type="checkbox" name="${k}" ${String(t.modes || '').includes(l) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+    ${chips('When are you free?', 'slots', t.slots)}${chips('Who do you train?', 'audience', t.audience)}${chips('Languages you speak', 'languages', t.languages)}
+    <p class="acts">${back(1)}${next(3)}</p></section>
+  <section class="panel" data-step="3" hidden><h2>Price per month</h2>
+    <div class="fields">${field('Personal training (₹)', 'price_personal', price('Personal training'), 'number', 'min="0" ' + hint('6000'))}${field('Online coaching (₹)', 'price_online', price('Online coaching'), 'number', 'min="0" ' + hint('2500'))}</div>
+    <details><summary>Add more details (optional)</summary>
+      ${box('About me', 'bio', t.bio, 'How you train people')}
+      ${box('Certificates, one on each line', 'certs', (t.certs || []).join('\n'), 'Personal Trainer, Institute name, 2022')}
+      ${box('Other services', 'services', others, 'Diet plan = 1500')}
+      <div class="fields">${field('Gym timings', 'gym_timing', t.gym_timing)}${field('Instagram', 'instagram', t.instagram)}${field('Facebook', 'facebook', t.facebook)}${field('Profile link name', 'slug', t.slug, 'text', 'pattern="[a-z0-9\\-]{3,40}" title="3 to 40 small letters, numbers or -" ' + hint('Made from your name'))}</div></details>
+    <p class="acts">${back(2)}</p></section>
   <p class="save"><button class="pri">Save profile</button></p></form>`;
 }
 
@@ -214,6 +266,26 @@ async function submit(form) {
     const file = v.photo; delete v.photo;
     const row = { ...v, years: Number(v.years) || 0, certs: lines(v.certs),
       services: lines(v.services).map(l => { const at = l.lastIndexOf('='); return at < 0 ? { name: l, price: 0 } : { name: l.slice(0, at).trim(), price: Number(l.slice(at + 1).replace(/[^0-9.]/g, '')) || 0 }; }) };
+    for (const [k, label] of [['instagram', 'Instagram'], ['facebook', 'Facebook']]) {
+      const link = social(row[k], k);
+      if (String(row[k] || '').trim() && !link) { say(`Enter a valid ${label} profile link.`); return; }
+      row[k] = link;
+    }
+    for (const key of Object.keys(CHOICES)) {
+      const picked = CHOICES[key].filter((o, i) => row[`chip_${key}_${i}`]);
+      row[key] = [...new Set([...picked, ...list(row['other_' + key])])].join(', ');
+      CHOICES[key].forEach((o, i) => delete row[`chip_${key}_${i}`]);
+      delete row['other_' + key];
+    }
+    const main = [['Personal training', row.price_personal], ['Online coaching', row.price_online]].filter(x => Number(x[1]) > 0).map(([name, price]) => ({ name, price: Number(price) }));
+    row.services = [...main, ...row.services];
+    delete row.price_personal; delete row.price_online;
+    if (!row.slug) {
+      const base = String(row.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+      row.slug = `${base || 'trainer'}-${Math.random().toString(36).slice(2, 6)}`;
+    }
+    row.modes = MODES.filter(([k]) => row[k]).map(m => m[1]).join(', ');
+    MODES.forEach(([k]) => delete row[k]);
     if (file && file.size) row.photo_url = await uploadPhoto(file);
     const query = me ? sb.from('trainers').update(row).eq('id', user.id) : sb.from('trainers').insert({ ...row, id: user.id });
     const { data, error } = await query.select().single();
@@ -234,6 +306,25 @@ const login = () => run(sb.auth.signInWithOAuth({ provider: 'google', options: {
 async function act(button) {
   const { act: what, id, to } = button.dataset;
   if (what === 'login') return login();
+  if (what === 'step') {
+    const form = button.closest('form'), current = button.closest('[data-step]');
+    if (Number(to) > Number(current.dataset.step) && ![...current.querySelectorAll('input,textarea')].every(x => x.reportValidity())) return;
+    showStep(form, Number(to));
+    form.scrollIntoView();
+    return;
+  }
+  if (what === 'convert') {
+    button.disabled = true;
+    try {
+      const r = await run(sb.from('requests').select('*').eq('id', button.dataset.id).single());
+      const same = await run(sb.from('clients').select('id').eq('phone', r.phone).eq('name', r.name));
+      if (!same.length) await run(sb.from('clients').insert({ name: r.name, phone: r.phone, goal: r.goal || '', monthly_fee: 0, fee_due: null }));
+      await run(sb.from('requests').update({ status: 'joined' }).eq('id', r.id));
+      say(same.length ? 'Already in your clients.' : 'Added to clients. Set the monthly fee and due date.');
+      location.hash = '#/clients';
+    } finally { button.disabled = false; }
+    return;
+  }
   if (what === 'book') { document.getElementById('book').scrollIntoView({ behavior: 'smooth' }); return; }
   if (what === 'find') { document.querySelector('[data-form="search"]').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   if (what === 'theme') {
@@ -279,7 +370,7 @@ async function start() {
   });
   document.addEventListener('input', e => {
     const form = e.target.closest('[data-form="search"]');
-    if (form) { const v = new FormData(form); $('results').innerHTML = trainerRows(v.get('q'), v.get('skill'), v.get('max')); }
+    if (form) { const v = new FormData(form); $('results').innerHTML = trainerRows(v.get('q'), v.get('skill'), v.get('max'), v.get('mode')); }
   });
   document.addEventListener('change', e => {
     const id = e.target.dataset.status;
