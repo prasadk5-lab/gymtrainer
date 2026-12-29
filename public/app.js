@@ -48,12 +48,18 @@ function trainerRows(q = '', skill = '', max = '') {
   const has = (a, b) => a.toLowerCase().includes(b.trim().toLowerCase());
   const from = t => Math.min(...(t.services || []).map(s => Number(s.price)).filter(n => n > 0));
   return directory.filter(t => has(t.area + ' ' + t.city, q) && has(t.skills, skill) && (!Number(max) || from(t) <= Number(max)))
-    .map(t => `<div class="row"><div><b>${esc(t.name)}</b><div class="sub">${esc([t.area, t.city, t.gym].filter(Boolean).join(', '))}</div><div class="sub">${esc(t.skills)}</div><div class="sub">${esc(t.years)} years, ${(t.certs || []).length} certifications${isFinite(from(t)) ? ', from ' + money(from(t)) : ''}</div></div><a class="btn" href="#/t/${esc(t.slug)}">View profile</a></div>`).join('')
+    .map(t => `<article class="card"><div class="who">${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : `<span class="ava empty" aria-hidden="true">${esc(String(t.name).charAt(0))}</span>`}<div><h3>${esc(t.name)}</h3><div class="sub">${esc([t.area, t.city, t.gym].filter(Boolean).join(', '))}</div></div></div>
+      <div class="tags">${String(t.skills || '').split(',').map(x => x.trim()).filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="sub">${esc(t.years)} years, ${(t.certs || []).length} certifications</div>
+      <div class="foot"><b>${isFinite(from(t)) ? 'From ' + money(from(t)) : 'Ask for price'}</b><a class="btn pri" href="#/t/${esc(t.slug)}">View profile</a></div></article>`).join('')
     || '<p class="sub">No trainers found. Try a wider area or budget.</p>';
 }
 async function searchView() {
   directory = await run(sb.from('trainers').select('*').eq('status', 'approved').order('name').limit(500));
-  return `<section class="panel"><h1>Find a gym trainer near you</h1><form data-form="search" class="fields">${field('Area or city', 'q')}${field('Goal or speciality', 'skill')}${field('Monthly budget up to (₹)', 'max', '', 'number', 'min="0"')}</form><div id="results">${trainerRows()}</div></section>`;
+  return `<section class="intro"><h1>Find a gym trainer near you</h1><p>Compare experience, certifications and monthly price, then ask for a free trial.</p></section>
+  <form data-form="search" class="fields search">${field('Area or city', 'q')}${field('Goal or speciality', 'skill')}${field('Monthly budget up to (₹)', 'max', '', 'number', 'min="0"')}</form>
+  <div id="results" class="cards">${trainerRows()}</div>
+  <section class="band"><h2>How it works</h2><ol class="steps"><li><b>Search your area</b>Filter by goal and budget.</li><li><b>Compare profiles</b>See services, prices and certifications.</li><li><b>Ask for a trial</b>Send your name and phone to the trainer.</li></ol></section>
+  <section class="cta"><div><h2>Are you a trainer?</h2><p>Create your profile and keep track of clients, attendance and fees.</p></div>${user ? '<a class="btn" href="#/profile">My profile</a>' : '<button data-act="login">Trainer sign in</button>'}</section>`;
 }
 
 function profileCard(t) {
