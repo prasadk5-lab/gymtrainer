@@ -69,6 +69,28 @@ function areaPicker(city, chosen = []) {
   return `<div class="pick">${known.map((a, i) => `<label><input type="checkbox" name="chip_area_${i}" value="${esc(a)}" ${chosen.includes(a) ? 'checked' : ''}><span>${esc(a)}</span></label>`).join('')}</div>
     <label>Add another area (use commas for more than one)<input name="other_area"></label>`;
 }
+const compare = new Set();
+const compareBar = () => compare.size ? `<span>${compare.size} of 3 selected${compare.size < 2 ? '. Pick one more.' : ''}</span>${compare.size > 1 ? '<a class="btn pri" href="#/compare">Compare</a>' : ''}<button data-act="compare-clear">Clear</button>` : '';
+function refreshCompare() {
+  const bar = $('comparebar');
+  if (bar) bar.innerHTML = compareBar();
+  document.querySelectorAll('[data-compare]').forEach(x => { x.checked = compare.has(x.dataset.compare); });
+}
+function compareView() {
+  const picked = directory.filter(t => compare.has(t.slug));
+  if (picked.length < 2) return '<section class="panel"><p>Choose two or three trainers to compare.</p><a class="btn pri" href="#/">Find trainers</a></section>';
+  const price = (t, name) => { const x = (t.services || []).find(y => y.name === name); return x ? money(x.price) : ''; };
+  const rows = [
+    ['Personal training / month', t => price(t, 'Personal training')], ['Online coaching / month', t => price(t, 'Online coaching')],
+    ['Experience', t => Number(t.years) > 0 ? t.years + ' years' : ''], ['Certificates', t => (t.certs || []).map(c => parseCert(c).name).join(', ')],
+    ['Teaches', t => t.skills], ['Areas', t => [t.area, t.city].filter(Boolean).join(', ')], ['Training mode', t => t.modes],
+    ['Available', t => t.slots], ['Trains', t => t.audience], ['Languages', t => t.languages]
+  ].filter(([, get]) => picked.some(get));
+  return `<h1 class="page">Compare trainers</h1><p><a href="#/">Back to search</a></p><div class="compare"><table>
+    <thead><tr><th></th>${picked.map(t => `<th>${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : `<span class="ava mono" aria-hidden="true">${esc(initials(t.name))}</span>`}<b>${esc(t.name)}</b></th>`).join('')}</tr></thead>
+    <tbody>${rows.map(([label, get]) => `<tr><th scope="row">${label}</th>${picked.map(t => `<td>${esc(get(t) || 'Not added')}</td>`).join('')}</tr>`).join('')}
+    <tr><th></th>${picked.map(t => `<td><a class="btn pri" href="#/t/${esc(t.slug)}">View and book</a></td>`).join('')}</tr></tbody></table></div>`;
+}
 function trainerRows(city = '', area = '', skill = '', max = '', mode = '') {
   const has = (a, b) => a.toLowerCase().includes(b.trim().toLowerCase());
   const from = t => Math.min(...(t.services || []).map(s => Number(s.price)).filter(n => n > 0));
@@ -81,7 +103,7 @@ function trainerRows(city = '', area = '', skill = '', max = '', mode = '') {
   const cards = (nearby ? inCity : inArea)
     .map(t => `<article class="card"><div class="who">${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : `<span class="ava mono" aria-hidden="true">${esc(initials(t.name))}</span>`}<div><h3>${esc(t.name)}</h3><div class="sub">${esc([t.area, t.city, t.gym].filter(Boolean).join(', '))}</div></div></div>
       <div class="tags">${String(t.skills || '').split(',').map(x => x.trim()).filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="sub">${esc([Number(t.years) > 0 ? t.years + ' years experience' : '', (t.certs || []).length ? t.certs.length + ' certifications' : ''].filter(Boolean).join(' · '))}</div>${t.modes || t.languages ? `<div class="sub">${esc([t.modes, t.languages].filter(Boolean).join(' · '))}</div>` : ''}
-      <div class="foot"><b>${isFinite(from(t)) ? 'From ' + money(from(t)) : 'Ask for price'}</b><a class="btn pri" href="#/t/${esc(t.slug)}">View profile</a></div></article>`).join('');
+      <div class="foot"><b>${isFinite(from(t)) ? 'From ' + money(from(t)) : 'Ask for price'}</b><a class="btn pri" href="#/t/${esc(t.slug)}">View profile</a></div><label class="cmp"><input type="checkbox" data-compare="${esc(t.slug)}" ${compare.has(t.slug) ? 'checked' : ''}> Compare</label></article>`).join('');
   return note + (cards || `<p class="note">${directory.length ? 'No trainers match yet. Try another city, goal or budget.' : 'Trainers are joining soon. Are you a trainer? Sign in and create your profile.'}</p>`);
 }
 const initials = name => String(name || '').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0).toUpperCase()).join('');
@@ -99,6 +121,7 @@ async function searchView() {
   <p class="acts"><button class="pri" data-act="find">Find a trainer</button>${user ? '<a class="btn" href="#/dashboard">My dashboard</a>' : '<button data-act="login">I am a trainer</button>'}</p></div>${heroCard()}</section>
   <form data-form="search" class="fields search"><label>City<select name="city">${options('All cities', counts(directory.map(t => place(t.city)).filter(Boolean)))}</select></label><label>Area<select name="area" disabled><option value="">Choose a city first</option></select></label>${field('Goal or speciality', 'skill')}${field('Monthly budget up to (₹)', 'max', '', 'number', 'min="0"')}<label>Training mode<select name="mode"><option value="">Any</option>${MODES.map(m => `<option>${m[1]}</option>`).join('')}</select></label></form>
   <div id="results" class="cards">${trainerRows()}</div>
+  <div id="comparebar" class="comparebar" aria-live="polite">${compareBar()}</div>
   <section class="band"><h2>How it works</h2><ol class="timeline"><li><b>Search your area</b>Filter by goal and budget.</li><li><b>Compare profiles</b>See services, prices and certifications.</li><li><b>Ask for a trial</b>Send your name and phone to the trainer.</li></ol></section>
   <section class="cta"><div><h2>Are you a trainer?</h2><p>Create your profile and keep track of clients, attendance and fees.</p></div>${user ? '<a class="btn" href="#/profile">My profile</a>' : '<button data-act="login">Trainer sign in</button>'}</section>`;
 }
@@ -285,6 +308,11 @@ async function render() {
     if (needsLogin && !user) html = '<section class="panel"><p>Please sign in to continue.</p><button class="pri" data-act="login">Sign in with Google</button></section>';
     else if (needsLogin && !me && page !== 'admin') html = await myProfileView();
     else if (page === 't') html = await trainerView(arg);
+    else if (page === 'compare') {
+      directory = await run(sb.from('trainers').select('*').eq('status', 'approved').order('name').limit(500));
+      html = compareView();
+      scrollTo(0, 0);
+    }
     else if (page === 'dashboard') html = await dashboardView();
     else if (page === 'profile') html = await myProfileView();
     else if (page === 'clients') html = await clientsView();
@@ -378,6 +406,7 @@ const login = () => run(sb.auth.signInWithOAuth({ provider: 'google', options: {
 async function act(button) {
   const { act: what, id, to } = button.dataset;
   if (what === 'login') return login();
+  if (what === 'compare-clear') { compare.clear(); refreshCompare(); return; }
   if (what === 'step') {
     const form = button.closest('form'), current = button.closest('[data-step]');
     if (Number(to) > Number(current.dataset.step) && ![...current.querySelectorAll('input,textarea,select')].every(x => x.reportValidity())) return;
@@ -450,6 +479,14 @@ async function start() {
     $('results').innerHTML = trainerRows(city.value, area.value, form.elements.skill.value, form.elements.max.value, mode.value);
   });
   document.addEventListener('change', e => {
+    const slug = e.target.dataset.compare;
+    if (slug) {
+      if (!e.target.checked) compare.delete(slug);
+      else if (compare.size < 3) compare.add(slug);
+      else say('You can compare up to 3 trainers.');
+      refreshCompare();
+      return;
+    }
     if (e.target.matches('[data-city]')) {
       const other = e.target.value === 'Other', box = e.target.closest('form').querySelector('[data-other-city]');
       box.hidden = !other;
