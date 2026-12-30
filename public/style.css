@@ -156,3 +156,7 @@ form .save:not(.last){display:none}
 :root:not([data-theme=game]) :is(.lux,.show) .btn{color:var(--lux-ink);border-color:var(--lux-line);background:var(--lux-chip)}
 :root:not([data-theme=game]) .lux img{border:6px solid #fff;box-shadow:0 24px 40px -24px rgba(90,40,5,.6)}
 :root:not([data-theme=game]) .show progress{accent-color:var(--acc)}
+.when{display:block;color:var(--acc);font-weight:600;font-size:14px}
+.timeline li .sub{display:block}
+.entry{border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-bottom:10px}
+.entry summary{font-weight:600;cursor:pointer}

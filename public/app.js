@@ -132,7 +132,8 @@ function profileCard(t) {
   ${t.bio || t.gym_timing ? `<section class="band"><h2>About</h2><p class="pre lead">${esc(t.bio)}</p>${t.gym_timing ? `<p class="sub">Timings: ${esc(t.gym_timing)}</p>` : ''}</section>` : ''}
   ${t.languages || t.modes || t.slots || t.audience ? '<section class="band"><h2>Is this trainer right for you?</h2><div class="cards">' + [['Training mode', t.modes], ['Available slots', t.slots], ['Who I train', t.audience], ['Languages', t.languages]].filter(x => x[1]).map(([k, v]) => `<article class="card"><h3>${k}</h3><span>${esc(v)}</span></article>`).join('') + '</div></section>' : ''}
   ${(t.services || []).length ? '<section class="band"><h2>Services</h2><div class="cards">' + t.services.map(x => `<article class="card price"><h3>${esc(x.name)}</h3><b>${money(x.price)}</b><span class="sub">per month</span></article>`).join('') + '</div></section>' : ''}
-  ${(t.certs || []).length ? '<section class="band"><h2>Certifications</h2><ul class="timeline">' + t.certs.map(c => `<li><b>${esc(c)}</b></li>`).join('') + '</ul></section>' : ''}`;
+  ${(t.work || []).length ? '<section class="band"><h2>Experience</h2><ul class="timeline">' + t.work.map(w => `<li>${w.from || w.to ? `<span class="when">${esc(w.from || '')}${w.from ? ' – ' : ''}${esc(w.to || 'Present')}</span>` : ''}<b>${esc(w.role || w.place)}</b>${w.role && w.place ? `<span class="sub">${esc(w.place)}</span>` : ''}</li>`).join('') + '</ul></section>' : ''}
+  ${(t.certs || []).length ? '<section class="band"><h2>Certifications</h2><div class="cards">' + t.certs.map(parseCert).map(c => `<article class="card">${c.year ? `<span class="when">${esc(c.year)}</span>` : ''}<h3>${esc(c.name)}</h3><span class="sub">${esc(c.by)}</span></article>`).join('') + '</div></section>' : ''}`;
 }
 function showcase(link) {
   const live = me.status === 'approved';
@@ -185,12 +186,29 @@ function chips(title, key, value) {
   return `<p><b>${title}</b></p><div class="pick">${known.map((o, i) => `<label><input type="checkbox" name="chip_${key}_${i}" value="${o}" ${chosen.includes(o) ? 'checked' : ''}><span>${o}</span></label>`).join('')}</div>
     <label>Other (optional)<input name="other_${key}" value="${esc(chosen.filter(x => !known.includes(x)).join(', '))}"></label>`;
 }
+const parseCert = c => {
+  const parts = String(c).split(',').map(x => x.trim()).filter(Boolean);
+  const year = parts.length > 1 && /^(19|20)\d\d$/.test(parts[parts.length - 1]) ? parts.pop() : '';
+  return { name: parts.shift() || '', by: parts.join(', '), year };
+};
+function entryRows(kind, items) {
+  const cell = (label, name, value, extra = '') => `<label>${label}<input name="${name}" value="${esc(value)}" ${extra}></label>`;
+  const year = 'inputmode="numeric" pattern="(19|20)[0-9]{2}" title="4 digit year, like 2021" maxlength="4"';
+  const count = Math.max(items.length, 3);
+  return Array.from({ length: count }, (_, i) => {
+    const x = items[i] || {};
+    const fields = kind === 'work'
+      ? cell('Your role', `work_role_${i}`, x.role || '', 'placeholder="Fitness trainer"') + cell('Gym or company', `work_place_${i}`, x.place || '', 'placeholder="Gym name"') + cell('From year', `work_from_${i}`, x.from || '', year) + cell('To year (empty if still there)', `work_to_${i}`, x.to || '', year)
+      : cell('Certificate', `cert_name_${i}`, x.name || '', 'placeholder="Personal Trainer"') + cell('Given by', `cert_by_${i}`, x.by || '', 'placeholder="Institute name"') + cell('Year', `cert_year_${i}`, x.year || '', year);
+    return `<details class="entry" ${i === 0 || x.role || x.place || x.name ? 'open' : ''}><summary>${kind === 'work' ? 'Job' : 'Certificate'} ${i + 1}</summary><div class="fields">${fields}</div></details>`;
+  }).join('');
+}
 function showStep(form, n) {
   form.querySelectorAll('[data-step]').forEach(x => { x.hidden = x.dataset.step !== String(n); });
   form.querySelectorAll('.stepbar span').forEach((x, i) => x.classList.toggle('on', i < n));
-  form.querySelector('.save').classList.toggle('last', n === 3);
+  form.querySelector('.save').classList.toggle('last', n === 4);
 }
-document.addEventListener('invalid', e => { const step = e.target.closest('[data-step]'); if (step && step.hidden) showStep(step.closest('form'), Number(step.dataset.step)); }, true);
+document.addEventListener('invalid', e => { const d = e.target.closest('details'); if (d) d.open = true; const step = e.target.closest('[data-step]'); if (step && step.hidden) showStep(step.closest('form'), Number(step.dataset.step)); }, true);
 async function myProfileView() {
   directory = await run(sb.from('trainers').select('*').eq('status', 'approved').order('name').limit(500));
   const t = me || { certs: [], services: [] };
@@ -205,7 +223,7 @@ async function myProfileView() {
   const back = n => `<button type="button" data-act="step" data-to="${n}">Back</button>`;
   return `<div class="hero"><h1>${me ? 'My profile' : 'Create your profile'}</h1><p>${me ? 'Status: <span class="pill">' + esc(me.status) + '</span>' : 'Three short steps.'}</p></div>
   <form data-form="profile">
-  <p class="stepbar"><span class="on">1. You</span><span>2. Training</span><span>3. Price</span></p>
+  <p class="stepbar"><span class="on">1. You</span><span>2. Training</span><span>3. Experience</span><span>4. Price</span></p>
   <section class="panel" data-step="1"><h2>About you</h2>
     <div class="photo">${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : '<span class="ava empty" aria-hidden="true">+</span>'}<label>Your photo<input type="file" name="photo" accept="image/*"></label></div>
     <div class="fields">${field('Your name', 'name', t.name, 'text', 'required minlength="2" ' + hint('Rahul Sharma'))}${field('Mobile number', 'phone', t.phone, 'tel', 'required pattern="\\+?[0-9 ]{10,15}" ' + hint('98765 43210'))}${field('Years of experience', 'years', t.years || 0, 'number', 'min="0" max="70"')}</div>
@@ -217,14 +235,16 @@ async function myProfileView() {
     <p><b>Where do you train?</b></p><div class="pick">${MODES.map(([k, l]) => `<label><input type="checkbox" name="${k}" ${String(t.modes || '').includes(l) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
     ${chips('When are you free?', 'slots', t.slots)}${chips('Who do you train?', 'audience', t.audience)}${chips('Languages you speak', 'languages', t.languages)}
     <p class="acts">${back(1)}${next(3)}</p></section>
-  <section class="panel" data-step="3" hidden><h2>Price per month</h2>
+  <section class="panel" data-step="3" hidden><h2>Where have you worked?</h2><p class="sub">Optional, but clients trust trainers who show it.</p>${entryRows('work', t.work || [])}
+    <h2>Your certificates</h2><p class="sub">Add only certificates you hold. The admin may ask to see them.</p>${entryRows('cert', (t.certs || []).map(parseCert))}
+    <p class="acts">${back(2)}${next(4)}</p></section>
+  <section class="panel" data-step="4" hidden><h2>Price per month</h2>
     <div class="fields">${field('Personal training (₹)', 'price_personal', price('Personal training'), 'number', 'min="0" ' + hint('6000'))}${field('Online coaching (₹)', 'price_online', price('Online coaching'), 'number', 'min="0" ' + hint('2500'))}</div>
     <details><summary>Add more details (optional)</summary>
       ${box('About me', 'bio', t.bio, 'How you train people')}
-      ${box('Certificates, one on each line', 'certs', (t.certs || []).join('\n'), 'Personal Trainer, Institute name, 2022')}
       ${box('Other services', 'services', others, 'Diet plan = 1500')}
       <div class="fields">${field('Gym timings', 'gym_timing', t.gym_timing)}${field('Instagram', 'instagram', t.instagram)}${field('Facebook', 'facebook', t.facebook)}${field('Profile link name', 'slug', t.slug, 'text', 'pattern="[a-z0-9\\-]{3,40}" title="3 to 40 small letters, numbers or -" ' + hint('Made from your name'))}</div></details>
-    <p class="acts">${back(2)}</p></section>
+    <p class="acts">${back(3)}</p></section>
   <p class="save"><button class="pri">Save profile</button></p></form>`;
 }
 
@@ -301,7 +321,7 @@ async function submit(form) {
   }
   if (kind === 'profile') {
     const file = v.photo; delete v.photo;
-    const row = { ...v, years: Number(v.years) || 0, certs: lines(v.certs),
+    const row = { ...v, years: Number(v.years) || 0, certs: [],
       services: lines(v.services).map(l => { const at = l.lastIndexOf('='); return at < 0 ? { name: l, price: 0 } : { name: l.slice(0, at).trim(), price: Number(l.slice(at + 1).replace(/[^0-9.]/g, '')) || 0 }; }) };
     for (const [k, label] of [['instagram', 'Instagram'], ['facebook', 'Facebook']]) {
       const link = social(row[k], k);
@@ -327,6 +347,15 @@ async function submit(form) {
     Object.keys(row).filter(k => k.startsWith('chip_area_')).forEach(k => delete row[k]);
     delete row.other_area; delete row.city_other;
     if (!row.city || !row.area) { say('Choose your city and at least one area.'); return; }
+    const picked = (prefix, keys) => {
+      const found = [...new Set(Object.keys(row).filter(k => k.startsWith(prefix + '_')).map(k => k.split('_')[2]))];
+      const out = found.map(i => Object.fromEntries(keys.map(k => [k, String(row[`${prefix}_${k}_${i}`] || '').trim()])));
+      found.forEach(i => keys.forEach(k => delete row[`${prefix}_${k}_${i}`]));
+      return out;
+    };
+    row.certs = picked('cert', ['name', 'by', 'year']).filter(x => x.name).map(x => [x.name.replace(/,/g, ' '), x.by, x.year].filter(Boolean).join(', '));
+    row.work = picked('work', ['role', 'place', 'from', 'to']).filter(x => x.role || x.place).sort((a, b) => (b.to || '9999').localeCompare(a.to || '9999') || b.from.localeCompare(a.from));
+    if (!row.work.length && !(me && 'work' in me)) delete row.work;
     row.modes = MODES.filter(([k]) => row[k]).map(m => m[1]).join(', ');
     MODES.forEach(([k]) => delete row[k]);
     if (file && file.size) row.photo_url = await uploadPhoto(file);

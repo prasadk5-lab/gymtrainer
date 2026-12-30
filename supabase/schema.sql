@@ -187,3 +187,6 @@ alter table public.trainers add column if not exists languages text not null def
 alter table public.trainers add column if not exists modes text not null default '';
 alter table public.trainers add column if not exists slots text not null default '';
 alter table public.trainers add column if not exists audience text not null default '';
+
+-- Work history shown as a timeline on the trainer page
+alter table public.trainers add column if not exists work jsonb not null default '[]';
