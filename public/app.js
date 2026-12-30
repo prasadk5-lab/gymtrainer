@@ -82,9 +82,9 @@ function compareView() {
   const price = (t, name) => { const x = (t.services || []).find(y => y.name === name); return x ? money(x.price) : ''; };
   const rows = [
     ['Personal training / month', t => price(t, 'Personal training')], ['Online coaching / month', t => price(t, 'Online coaching')],
-    ['Experience', t => Number(t.years) > 0 ? t.years + ' years' : ''], ['Certificates', t => (t.certs || []).map(c => parseCert(c).name).join(', ')],
+    ['Experience', t => Number(t.years) > 0 ? t.years + ' years' : ''],
     ['Teaches', t => t.skills], ['Areas', t => [t.area, t.city].filter(Boolean).join(', ')], ['Training mode', t => t.modes],
-    ['Available', t => t.slots], ['Trains', t => t.audience], ['Languages', t => t.languages]
+    ['Available', t => t.slots], ['Trains', t => t.audience]
   ].filter(([, get]) => picked.some(get));
   return `<h1 class="page">Compare trainers</h1><p><a href="#/">Back to search</a></p><div class="compare"><table>
     <thead><tr><th></th>${picked.map(t => `<th>${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : `<span class="ava mono" aria-hidden="true">${esc(initials(t.name))}</span>`}<b>${esc(t.name)}</b></th>`).join('')}</tr></thead>
@@ -102,7 +102,7 @@ function trainerRows(city = '', area = '', skill = '', max = '', mode = '') {
   const note = nearby ? `<p class="note">No trainers in ${esc(area)} yet. Here are others in ${esc(city)}.</p>` : '';
   const cards = (nearby ? inCity : inArea)
     .map(t => `<article class="card"><div class="who">${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : `<span class="ava mono" aria-hidden="true">${esc(initials(t.name))}</span>`}<div><h3>${esc(t.name)}</h3><div class="sub">${esc([t.area, t.city, t.gym].filter(Boolean).join(', '))}</div></div></div>
-      <div class="tags">${String(t.skills || '').split(',').map(x => x.trim()).filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="sub">${esc([Number(t.years) > 0 ? t.years + ' years experience' : '', (t.certs || []).length ? t.certs.length + ' certifications' : ''].filter(Boolean).join(' · '))}</div>${t.modes || t.languages ? `<div class="sub">${esc([t.modes, t.languages].filter(Boolean).join(' · '))}</div>` : ''}
+      <div class="tags">${String(t.skills || '').split(',').map(x => x.trim()).filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="sub">${esc([Number(t.years) > 0 ? t.years + ' years experience' : '', (t.certs || []).length ? t.certs.length + ' certifications' : ''].filter(Boolean).join(' · '))}</div>${t.modes ? `<div class="sub">${esc(t.modes)}</div>` : ''}
       <div class="foot"><b>${isFinite(from(t)) ? 'From ' + money(from(t)) : 'Ask for price'}</b><a class="btn pri" href="#/t/${esc(t.slug)}">View profile</a></div><label class="cmp"><input type="checkbox" data-compare="${esc(t.slug)}" ${compare.has(t.slug) ? 'checked' : ''}> Compare</label></article>`).join('');
   return note + (cards || `<p class="note">${directory.length ? 'No trainers match yet. Try another city, goal or budget.' : 'Trainers are joining soon. Are you a trainer? Sign in and create your profile.'}</p>`);
 }
@@ -117,12 +117,12 @@ function heroCard() {
 }
 async function searchView() {
   directory = await run(sb.from('trainers').select('*').eq('status', 'approved').order('name').limit(500));
-  return `<section class="hero2"><div><h1>Find a gym trainer who fits your <em>goal</em>, budget and area.</h1><p>Compare experience, certifications and monthly price, then ask for a free trial.</p>
+  return `<section class="hero2"><div><h1>Find a gym trainer who fits your <em>goal</em>, budget and area.</h1><p>Compare experience and monthly price, then ask for a free trial.</p>
   <p class="acts"><button class="pri" data-act="find">Find a trainer</button>${user ? '<a class="btn" href="#/dashboard">My dashboard</a>' : '<button data-act="login">I am a trainer</button>'}</p></div>${heroCard()}</section>
   <form data-form="search" class="fields search"><label>City<select name="city">${options('All cities', counts(directory.map(t => place(t.city)).filter(Boolean)))}</select></label><label>Area<select name="area" disabled><option value="">Choose a city first</option></select></label>${field('Goal or speciality', 'skill')}${field('Monthly budget up to (₹)', 'max', '', 'number', 'min="0"')}<label>Training mode<select name="mode"><option value="">Any</option>${MODES.map(m => `<option>${m[1]}</option>`).join('')}</select></label></form>
   <div id="results" class="cards">${trainerRows()}</div>
   <div id="comparebar" class="comparebar" aria-live="polite">${compareBar()}</div>
-  <section class="band"><h2>How it works</h2><ol class="timeline"><li><b>Search your area</b>Filter by goal and budget.</li><li><b>Compare profiles</b>See services, prices and certifications.</li><li><b>Ask for a trial</b>Send your name and phone to the trainer.</li></ol></section>
+  <section class="band"><h2>How it works</h2><ol class="timeline"><li><b>Search your area</b>Filter by goal and budget.</li><li><b>Compare profiles</b>See experience, prices and timings.</li><li><b>Ask for a trial</b>Send your name and phone to the trainer.</li></ol></section>
   <section class="cta"><div><h2>Are you a trainer?</h2><p>Create your profile and keep track of clients, attendance and fees.</p></div>${user ? '<a class="btn" href="#/profile">My profile</a>' : '<button data-act="login">Trainer sign in</button>'}</section>`;
 }
 
@@ -153,7 +153,7 @@ function profileCard(t) {
     ${t.photo_url ? `<img src="${esc(t.photo_url)}" alt="">` : `<div class="art">${DUMBBELL}<strong>${esc(initials(t.name))}</strong></div>`}</section>
   <div class="tiles">${shown.map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join('')}</div>
   ${t.bio || t.gym_timing ? `<section class="band"><h2>About</h2><p class="pre lead">${esc(t.bio)}</p>${t.gym_timing ? `<p class="sub">Timings: ${esc(t.gym_timing)}</p>` : ''}</section>` : ''}
-  ${t.languages || t.modes || t.slots || t.audience ? '<section class="band"><h2>Is this trainer right for you?</h2><div class="cards">' + [['Training mode', t.modes], ['Available slots', t.slots], ['Who I train', t.audience], ['Languages', t.languages]].filter(x => x[1]).map(([k, v]) => `<article class="card"><h3>${k}</h3><span>${esc(v)}</span></article>`).join('') + '</div></section>' : ''}
+  ${t.modes || t.slots || t.audience ? '<section class="band"><h2>Is this trainer right for you?</h2><div class="cards">' + [['Training mode', t.modes], ['Available slots', t.slots], ['Who I train', t.audience]].filter(x => x[1]).map(([k, v]) => `<article class="card"><h3>${k}</h3><span>${esc(v)}</span></article>`).join('') + '</div></section>' : ''}
   ${(t.services || []).length ? '<section class="band"><h2>Services</h2><div class="cards">' + t.services.map(x => `<article class="card price"><h3>${esc(x.name)}</h3><b>${money(x.price)}</b><span class="sub">per month</span></article>`).join('') + '</div></section>' : ''}
   ${(t.work || []).length ? '<section class="band"><h2>Experience</h2><ul class="timeline">' + t.work.map(w => `<li>${w.from || w.to ? `<span class="when">${esc(w.from || '')}${w.from ? ' – ' : ''}${esc(w.to || 'Present')}</span>` : ''}<b>${esc(w.role || w.place)}</b>${w.role && w.place ? `<span class="sub">${esc(w.place)}</span>` : ''}</li>`).join('') + '</ul></section>' : ''}
   ${(t.certs || []).length ? '<section class="band"><h2>Certifications</h2><div class="cards">' + t.certs.map(parseCert).map(c => `<article class="card">${c.year ? `<span class="when">${esc(c.year)}</span>` : ''}<h3>${esc(c.name)}</h3><span class="sub">${esc(c.by)}</span></article>`).join('') + '</div></section>' : ''}`;
@@ -200,8 +200,7 @@ async function dashboardView() {
 const CHOICES = {
   skills: ['Strength', 'Fat loss', 'Muscle gain', 'Yoga', 'CrossFit', 'Cardio'],
   slots: ['Early morning', 'Morning', 'Afternoon', 'Evening', 'Weekends'],
-  audience: ['Beginners', 'Women', 'Men', 'Seniors', 'After injury'],
-  languages: ['English', 'Hindi', 'Marathi']
+  audience: ['Beginners', 'Women', 'Men', 'Seniors', 'After injury']
 };
 const list = text => String(text || '').split(',').map(x => x.trim()).filter(Boolean);
 function chips(title, key, value) {
@@ -256,7 +255,7 @@ async function myProfileView() {
     <p><b>Which areas do you cover?</b></p><div id="areas">${areaPicker(myCity, myAreas)}</div>
     ${chips('What do you teach?', 'skills', t.skills)}
     <p><b>Where do you train?</b></p><div class="pick">${MODES.map(([k, l]) => `<label><input type="checkbox" name="${k}" ${String(t.modes || '').includes(l) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
-    ${chips('When are you free?', 'slots', t.slots)}${chips('Who do you train?', 'audience', t.audience)}${chips('Languages you speak', 'languages', t.languages)}
+    ${chips('When are you free?', 'slots', t.slots)}${chips('Who do you train?', 'audience', t.audience)}
     <p class="acts">${back(1)}${next(3)}</p></section>
   <section class="panel" data-step="3" hidden><h2>Where have you worked?</h2><p class="sub">Optional, but clients trust trainers who show it.</p>${entryRows('work', t.work || [])}
     <h2>Your certificates</h2><p class="sub">Add only certificates you hold. The admin may ask to see them.</p>${entryRows('cert', (t.certs || []).map(parseCert))}

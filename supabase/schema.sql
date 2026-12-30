@@ -183,7 +183,6 @@ create policy "own photo change" on storage.objects for update to authenticated
 -- Optional trainer profile details
 alter table public.trainers add column if not exists instagram text not null default '';
 alter table public.trainers add column if not exists facebook text not null default '';
-alter table public.trainers add column if not exists languages text not null default '';
 alter table public.trainers add column if not exists modes text not null default '';
 alter table public.trainers add column if not exists slots text not null default '';
 alter table public.trainers add column if not exists audience text not null default '';
