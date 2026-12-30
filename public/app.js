@@ -225,6 +225,7 @@ function entryRows(kind, items) {
     return `<details class="entry" ${i === 0 || x.role || x.place || x.name ? 'open' : ''}><summary>${kind === 'work' ? 'Job' : 'Certificate'} ${i + 1}</summary><div class="fields">${fields}</div></details>`;
   }).join('');
 }
+const capName = x => String(x || '').trim().replace(/\s+/g, ' ').replace(/(^|[ .-])(\p{Ll})/gu, (m, gap, c) => gap + c.toUpperCase()).replace(/(^| )(\p{Lu}')(\p{Ll})/gu, (m, gap, start, c) => gap + start + c.toUpperCase());
 function showStep(form, n) {
   form.querySelectorAll('[data-step]').forEach(x => { x.hidden = x.dataset.step !== String(n); });
   form.querySelectorAll('.stepbar span').forEach((x, i) => x.classList.toggle('on', i < n));
@@ -248,7 +249,7 @@ async function myProfileView() {
   <p class="stepbar"><span class="on">1. You</span><span>2. Training</span><span>3. Experience</span><span>4. Price</span></p>
   <section class="panel" data-step="1"><h2>About you</h2>
     <div class="photo">${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : '<span class="ava empty" aria-hidden="true">+</span>'}<label>Your photo<input type="file" name="photo" accept="image/*"></label></div>
-    <div class="fields">${field('Your name', 'name', t.name, 'text', 'required minlength="2" ' + hint('Rahul Sharma'))}${field('Mobile number', 'phone', t.phone, 'tel', 'required pattern="\\+?[0-9 ]{10,15}" ' + hint('98765 43210'))}${field('Years of experience', 'years', t.years || 0, 'number', 'min="0" max="70"')}</div>
+    <div class="fields">${field('First name', 'first_name', capName(t.name).split(' ')[0], 'text', 'required data-cap autocapitalize="words" ' + hint('Rahul'))}${field('Surname', 'surname', capName(t.name).split(' ').slice(1).join(' '), 'text', 'required data-cap autocapitalize="words" ' + hint('Sharma'))}${field('Mobile number', 'phone', t.phone, 'tel', 'required pattern="\\+?[0-9 ]{10,15}" ' + hint('98765 43210'))}${field('Years of experience', 'years', t.years || 0, 'number', 'min="0" max="70"')}</div>
     <h2>Your social pages</h2><p class="sub">Optional. Add them only if you have them.</p>
     <div class="fields">${field('Instagram', 'instagram', t.instagram, 'text', hint('Username or page link'))}${field('Facebook', 'facebook', t.facebook, 'text', hint('Page or profile link'))}</div>
     <p class="acts">${next(2)}</p></section>
@@ -366,6 +367,8 @@ async function submit(form) {
     const main = [['Personal training', row.price_personal], ['Online coaching', row.price_online]].filter(x => Number(x[1]) > 0).map(([name, price]) => ({ name, price: Number(price) }));
     row.services = [...main, ...row.services];
     delete row.price_personal; delete row.price_online;
+    row.name = capName(`${row.first_name || ''} ${row.surname || ''}`);
+    delete row.first_name; delete row.surname;
     if (!row.slug) {
       const base = String(row.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
       row.slug = `${base || 'trainer'}-${Math.random().toString(36).slice(2, 6)}`;
@@ -480,6 +483,7 @@ async function start() {
     $('results').innerHTML = trainerRows(city.value, area.value, form.elements.skill.value, form.elements.max.value, mode.value);
   });
   document.addEventListener('change', e => {
+    if (e.target.matches('[data-cap]')) e.target.value = capName(e.target.value);
     const slug = e.target.dataset.compare;
     if (slug) {
       if (!e.target.checked) compare.delete(slug);
