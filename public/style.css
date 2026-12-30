@@ -169,3 +169,5 @@ form .save:not(.last){display:none}
 .compare th,.compare td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 .compare thead th .ava{display:grid;margin-bottom:8px}
 .compare tbody th{color:var(--mute);font-weight:600;width:22%}
+.activity table{min-width:760px}
+.activity tbody th{color:var(--ink);width:auto}

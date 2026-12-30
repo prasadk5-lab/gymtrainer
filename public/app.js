@@ -294,9 +294,41 @@ async function clientView(id) {
   <section class="panel"><h2>Fees</h2><form data-form="pay" data-id="${c.id}" class="fields">${field('Amount (₹)', 'amount', c.monthly_fee || '', 'number', 'required min="1"')}${field('Paid on', 'paid_on', today(), 'date', 'required')}${field('Months covered', 'months', 1, 'number', 'required min="1" max="24"')}<button class="pri">Record payment</button></form>${payments.map(p => `<div class="row"><div><b>${money(p.amount)}</b> on ${nice(p.paid_on)}, ${esc(p.months)} month(s)</div></div>`).join('')}</section>`;
 }
 
+// Activity of signed-in trainers only: page, time spent and two actions.
+const tracked = { page: '', seconds: 0, lastInput: Date.now() };
+const logActivity = (page, action = 'view', seconds = 0) => {
+  if (user && me) sb.from('activity').insert({ page, action, seconds }).then(() => {}, () => {});
+};
+function flushActivity() {
+  if (tracked.page && tracked.seconds) logActivity(tracked.page, 'view', Math.min(tracked.seconds, 3600));
+  tracked.seconds = 0;
+}
+function trackPage(page) {
+  const next = !user || !me ? '' : ({ dashboard: 'dashboard', clients: 'clients', client: 'clients', profile: 'profile' })[page] || '';
+  if (next === tracked.page) return;
+  flushActivity();
+  tracked.page = next;
+  tracked.lastInput = Date.now();
+  if (next) logActivity(next);
+}
+for (const type of ['pointerdown', 'pointermove', 'keydown', 'scroll', 'touchstart']) document.addEventListener(type, () => { tracked.lastInput = Date.now(); }, { passive: true, capture: true });
+setInterval(() => {
+  if (!tracked.page || document.hidden || Date.now() - tracked.lastInput > 120000) return;
+  tracked.seconds += 5;
+  if (tracked.seconds >= 60) flushActivity();
+}, 5000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushActivity(); });
+async function activityPanel() {
+  const { data, error } = await sb.rpc('activity_summary');
+  if (error) return '<section class="panel"><h2>Trainer activity</h2><p class="sub">Not set up yet. Run supabase/activity.sql in the Supabase SQL Editor.</p></section>';
+  const when = x => x ? new Date(x).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'No activity yet';
+  const mins = n => !Number(n) ? '0 min' : n < 60 ? 'under 1 min' : Math.round(n / 60) + ' min';
+  const head = ['Trainer', 'Last active', 'Days active (7)', 'Dashboard', 'Clients', 'Profile', 'Profile saves', 'Clients added'];
+  return `<section class="panel"><h2>Trainer activity</h2><p class="sub">Time and actions cover the last 30 days. Time is approximate.</p><div class="compare activity"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${(data || []).map(r => `<tr><th scope="row">${esc(r.name)}</th><td>${when(r.last_active)}</td><td>${esc(r.days_7)}</td><td>${mins(r.dashboard_secs)}</td><td>${mins(r.clients_secs)}</td><td>${mins(r.profile_secs)}</td><td>${esc(r.profile_saves)}</td><td>${esc(r.clients_added)}</td></tr>`).join('')}</tbody></table></div></section>`;
+}
 async function adminView() {
   const all = await run(sb.from('trainers').select('*').order('created_at', { ascending: false }));
-  return '<h1>Approve trainers</h1>' + (all.map(t => `${profileCard(t)}<p class="acts">Status: <b>${esc(t.status)}</b><button class="pri" data-act="review" data-id="${t.id}" data-to="approved">Approve</button><button class="del" data-act="review" data-id="${t.id}" data-to="rejected">Reject or hide</button></p>`).join('') || '<p>No trainers yet.</p>');
+  return await activityPanel() + '<h1>Approve trainers</h1>' + (all.map(t => `${profileCard(t)}<p class="acts">Status: <b>${esc(t.status)}</b><button class="pri" data-act="review" data-id="${t.id}" data-to="approved">Approve</button><button class="del" data-act="review" data-id="${t.id}" data-to="rejected">Reject or hide</button></p>`).join('') || '<p>No trainers yet.</p>');
 }
 
 /* ---------- routing ---------- */
@@ -327,6 +359,7 @@ async function render() {
   }
   if (mine !== turn) return; // a newer screen was requested meanwhile
   $('main').innerHTML = html;
+  trackPage(page);
   if (window.QRCode) document.querySelectorAll('[data-qr]').forEach(el => new QRCode(el, { text: el.dataset.qr, width: 160, height: 160 }));
 }
 
@@ -395,9 +428,11 @@ async function submit(form) {
     const { data, error } = await query.select().single();
     if (error) { say(error.code === '23505' ? 'That profile link name is taken. Try another.' : error.message); return; }
     const first = !me; me = data; say(first ? 'Welcome! Your profile is ready.' : 'Profile saved.');
+    logActivity('profile', 'profile_save');
     if (first) location.hash = '#/dashboard';
   }
   if (kind === 'client') await run(sb.from('clients').insert({ ...v, monthly_fee: Number(v.monthly_fee) || 0, fee_due: v.fee_due || null }));
+  if (kind === 'client') logActivity('clients', 'client_added');
   if (kind === 'edit') { await run(sb.from('clients').update({ ...v, monthly_fee: Number(v.monthly_fee) || 0, fee_due: v.fee_due || null, active: !!v.active }).eq('id', id)); say('Saved.'); }
   if (kind === 'visit') await run(sb.from('attendance').upsert({ client_id: id, day: v.day }, { onConflict: 'client_id,day', ignoreDuplicates: true }));
   if (kind === 'weigh') await run(sb.from('weigh_ins').insert({ ...v, kg: Number(v.kg), client_id: id }));
@@ -424,6 +459,7 @@ async function act(button) {
       const r = await run(sb.from('requests').select('*').eq('id', button.dataset.id).single());
       const same = await run(sb.from('clients').select('id').eq('phone', r.phone).eq('name', r.name));
       if (!same.length) await run(sb.from('clients').insert({ name: r.name, phone: r.phone, goal: r.goal || '', monthly_fee: 0, fee_due: null }));
+      if (!same.length) logActivity('dashboard', 'client_added');
       await run(sb.from('requests').update({ status: 'joined' }).eq('id', r.id));
       say(same.length ? 'Already in your clients.' : 'Added to clients. Set the monthly fee and due date.');
       location.hash = '#/clients';
