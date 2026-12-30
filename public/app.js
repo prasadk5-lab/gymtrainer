@@ -46,14 +46,43 @@ function nav() {
 /* ---------- public screens ---------- */
 let directory = [];
 const MODES = [['mode_gym', 'At the gym'], ['mode_home', 'At home'], ['mode_online', 'Online']];
-function trainerRows(q = '', skill = '', max = '', mode = '') {
+const CITY_AREAS = {
+  Pune: ['Aundh', 'Baner', 'Hadapsar', 'Hinjawadi', 'Kharadi', 'Kothrud', 'Viman Nagar', 'Wakad'],
+  Mumbai: ['Andheri', 'Bandra', 'Borivali', 'Dadar', 'Powai', 'Thane'],
+  Bengaluru: ['HSR Layout', 'Indiranagar', 'Jayanagar', 'Koramangala', 'Whitefield'],
+  Delhi: [], Hyderabad: [], Chennai: [], Kolkata: [], Ahmedabad: [], Nagpur: [], Nashik: []
+};
+const ALIASES = { bangalore: 'Bengaluru', bombay: 'Mumbai', poona: 'Pune', 'new delhi': 'Delhi' };
+const tidy = x => String(x || '').trim().replace(/\s+/g, ' ');
+const place = x => { const v = tidy(x); return ALIASES[v.toLowerCase()] || v.replace(/(^| )[a-z]/g, m => m.toUpperCase()); };
+const areasOf = t => [...new Set(String(t.area || '').split(',').map(place).filter(Boolean))];
+function counts(values) {
+  const out = {};
+  values.forEach(v => { out[v] = (out[v] || 0) + 1; });
+  return Object.entries(out).sort((a, b) => a[0].localeCompare(b[0]));
+}
+const options = (first, entries, chosen = '') => `<option value="">${first}</option>` + entries.map(([v, n]) => `<option value="${esc(v)}" ${v === chosen ? 'selected' : ''}>${esc(v)} (${n})</option>`).join('');
+const areaCounts = city => counts(directory.filter(t => place(t.city) === city).flatMap(areasOf));
+function areaPicker(city, chosen = []) {
+  if (!city) return '<p class="sub">Choose your city first.</p>';
+  const known = [...new Set([...(CITY_AREAS[city] || []), ...areaCounts(city).map(x => x[0]), ...chosen])].sort();
+  return `<div class="pick">${known.map((a, i) => `<label><input type="checkbox" name="chip_area_${i}" value="${esc(a)}" ${chosen.includes(a) ? 'checked' : ''}><span>${esc(a)}</span></label>`).join('')}</div>
+    <label>Add another area (use commas for more than one)<input name="other_area"></label>`;
+}
+function trainerRows(city = '', area = '', skill = '', max = '', mode = '') {
   const has = (a, b) => a.toLowerCase().includes(b.trim().toLowerCase());
   const from = t => Math.min(...(t.services || []).map(s => Number(s.price)).filter(n => n > 0));
-  return directory.filter(t => (!mode || String(t.modes || '').includes(mode)) && has(t.area + ' ' + t.city, q) && has(t.skills, skill) && (!Number(max) || from(t) <= Number(max)))
+  const online = mode === 'Online';
+  const base = directory.filter(t => (!mode || String(t.modes || '').includes(mode)) && has(t.skills, skill) && (!Number(max) || from(t) <= Number(max)));
+  const inCity = base.filter(t => online || !city || place(t.city) === city);
+  const inArea = inCity.filter(t => online || !area || areasOf(t).includes(area));
+  const nearby = area && !inArea.length && inCity.length;
+  const note = nearby ? `<p class="note">No trainers in ${esc(area)} yet. Here are others in ${esc(city)}.</p>` : '';
+  const cards = (nearby ? inCity : inArea)
     .map(t => `<article class="card"><div class="who">${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : `<span class="ava mono" aria-hidden="true">${esc(initials(t.name))}</span>`}<div><h3>${esc(t.name)}</h3><div class="sub">${esc([t.area, t.city, t.gym].filter(Boolean).join(', '))}</div></div></div>
       <div class="tags">${String(t.skills || '').split(',').map(x => x.trim()).filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="sub">${esc([Number(t.years) > 0 ? t.years + ' years experience' : '', (t.certs || []).length ? t.certs.length + ' certifications' : ''].filter(Boolean).join(' · '))}</div>${t.modes || t.languages ? `<div class="sub">${esc([t.modes, t.languages].filter(Boolean).join(' · '))}</div>` : ''}
-      <div class="foot"><b>${isFinite(from(t)) ? 'From ' + money(from(t)) : 'Ask for price'}</b><a class="btn pri" href="#/t/${esc(t.slug)}">View profile</a></div></article>`).join('')
-    || '<p class="sub">No trainers found. Try a wider area or budget.</p>';
+      <div class="foot"><b>${isFinite(from(t)) ? 'From ' + money(from(t)) : 'Ask for price'}</b><a class="btn pri" href="#/t/${esc(t.slug)}">View profile</a></div></article>`).join('');
+  return note + (cards || `<p class="note">${directory.length ? 'No trainers match yet. Try another city, goal or budget.' : 'Trainers are joining soon. Are you a trainer? Sign in and create your profile.'}</p>`);
 }
 const initials = name => String(name || '').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0).toUpperCase()).join('');
 const DUMBBELL = '<svg viewBox="0 0 120 60" fill="currentColor" aria-hidden="true"><rect x="6" y="18" width="10" height="24" rx="4"/><rect x="19" y="8" width="14" height="44" rx="5"/><rect x="33" y="26" width="54" height="8"/><rect x="87" y="8" width="14" height="44" rx="5"/><rect x="104" y="18" width="10" height="24" rx="4"/></svg>';
@@ -68,7 +97,7 @@ async function searchView() {
   directory = await run(sb.from('trainers').select('*').eq('status', 'approved').order('name').limit(500));
   return `<section class="hero2"><div><h1>Find a gym trainer who fits your <em>goal</em>, budget and area.</h1><p>Compare experience, certifications and monthly price, then ask for a free trial.</p>
   <p class="acts"><button class="pri" data-act="find">Find a trainer</button>${user ? '<a class="btn" href="#/dashboard">My dashboard</a>' : '<button data-act="login">I am a trainer</button>'}</p></div>${heroCard()}</section>
-  <form data-form="search" class="fields search">${field('Area or city', 'q')}${field('Goal or speciality', 'skill')}${field('Monthly budget up to (₹)', 'max', '', 'number', 'min="0"')}<label>Training mode<select name="mode"><option value="">Any</option>${MODES.map(m => `<option>${m[1]}</option>`).join('')}</select></label></form>
+  <form data-form="search" class="fields search"><label>City<select name="city">${options('All cities', counts(directory.map(t => place(t.city)).filter(Boolean)))}</select></label><label>Area<select name="area" disabled><option value="">Choose a city first</option></select></label>${field('Goal or speciality', 'skill')}${field('Monthly budget up to (₹)', 'max', '', 'number', 'min="0"')}<label>Training mode<select name="mode"><option value="">Any</option>${MODES.map(m => `<option>${m[1]}</option>`).join('')}</select></label></form>
   <div id="results" class="cards">${trainerRows()}</div>
   <section class="band"><h2>How it works</h2><ol class="timeline"><li><b>Search your area</b>Filter by goal and budget.</li><li><b>Compare profiles</b>See services, prices and certifications.</li><li><b>Ask for a trial</b>Send your name and phone to the trainer.</li></ol></section>
   <section class="cta"><div><h2>Are you a trainer?</h2><p>Create your profile and keep track of clients, attendance and fees.</p></div>${user ? '<a class="btn" href="#/profile">My profile</a>' : '<button data-act="login">Trainer sign in</button>'}</section>`;
@@ -162,8 +191,11 @@ function showStep(form, n) {
   form.querySelector('.save').classList.toggle('last', n === 3);
 }
 document.addEventListener('invalid', e => { const step = e.target.closest('[data-step]'); if (step && step.hidden) showStep(step.closest('form'), Number(step.dataset.step)); }, true);
-function myProfileView() {
+async function myProfileView() {
+  directory = await run(sb.from('trainers').select('*').eq('status', 'approved').order('name').limit(500));
   const t = me || { certs: [], services: [] };
+  const myCity = place(t.city), myAreas = areasOf(t);
+  const cities = [...new Set([...Object.keys(CITY_AREAS), ...directory.map(x => place(x.city)).filter(Boolean), ...(myCity ? [myCity] : [])])].sort();
   const hint = text => `placeholder="${text}"`;
   const box = (label, name, value, example) => `<label>${label}<textarea name="${name}" placeholder="${example}">${esc(value)}</textarea></label>`;
   const all = t.services || [];
@@ -179,7 +211,8 @@ function myProfileView() {
     <div class="fields">${field('Your name', 'name', t.name, 'text', 'required minlength="2" ' + hint('Rahul Sharma'))}${field('Mobile number', 'phone', t.phone, 'tel', 'required pattern="\\+?[0-9 ]{10,15}" ' + hint('98765 43210'))}${field('Years of experience', 'years', t.years || 0, 'number', 'min="0" max="70"')}</div>
     <p class="acts">${next(2)}</p></section>
   <section class="panel" data-step="2" hidden><h2>Your training</h2>
-    <div class="fields">${field('Area', 'area', t.area, 'text', 'required ' + hint('Baner'))}${field('City', 'city', t.city, 'text', 'required ' + hint('Pune'))}${field('Gym name', 'gym', t.gym)}</div>
+    <div class="fields"><label>City<select name="city" data-city required><option value="">Choose city</option>${cities.map(c => `<option ${c === myCity ? 'selected' : ''}>${esc(c)}</option>`).join('')}<option value="Other">Other city</option></select></label><label data-other-city hidden>City name<input name="city_other"></label>${field('Gym name', 'gym', t.gym)}</div>
+    <p><b>Which areas do you cover?</b></p><div id="areas">${areaPicker(myCity, myAreas)}</div>
     ${chips('What do you teach?', 'skills', t.skills)}
     <p><b>Where do you train?</b></p><div class="pick">${MODES.map(([k, l]) => `<label><input type="checkbox" name="${k}" ${String(t.modes || '').includes(l) ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
     ${chips('When are you free?', 'slots', t.slots)}${chips('Who do you train?', 'audience', t.audience)}${chips('Languages you speak', 'languages', t.languages)}
@@ -230,10 +263,10 @@ async function render() {
   try {
     const needsLogin = ['dashboard','profile','clients','client','admin'].includes(page);
     if (needsLogin && !user) html = '<section class="panel"><p>Please sign in to continue.</p><button class="pri" data-act="login">Sign in with Google</button></section>';
-    else if (needsLogin && !me && page !== 'admin') html = myProfileView();
+    else if (needsLogin && !me && page !== 'admin') html = await myProfileView();
     else if (page === 't') html = await trainerView(arg);
     else if (page === 'dashboard') html = await dashboardView();
-    else if (page === 'profile') html = myProfileView();
+    else if (page === 'profile') html = await myProfileView();
     else if (page === 'clients') html = await clientsView();
     else if (page === 'client') html = await clientView(arg);
     else if (page === 'admin' && admin) html = await adminView();
@@ -288,6 +321,12 @@ async function submit(form) {
       const base = String(row.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
       row.slug = `${base || 'trainer'}-${Math.random().toString(36).slice(2, 6)}`;
     }
+    row.city = place(row.city === 'Other' ? row.city_other : row.city);
+    const areas = Object.keys(row).filter(k => k.startsWith('chip_area_')).map(k => row[k]);
+    row.area = [...new Set([...areas, ...list(row.other_area)].map(place).filter(Boolean))].join(', ');
+    Object.keys(row).filter(k => k.startsWith('chip_area_')).forEach(k => delete row[k]);
+    delete row.other_area; delete row.city_other;
+    if (!row.city || !row.area) { say('Choose your city and at least one area.'); return; }
     row.modes = MODES.filter(([k]) => row[k]).map(m => m[1]).join(', ');
     MODES.forEach(([k]) => delete row[k]);
     if (file && file.size) row.photo_url = await uploadPhoto(file);
@@ -312,7 +351,7 @@ async function act(button) {
   if (what === 'login') return login();
   if (what === 'step') {
     const form = button.closest('form'), current = button.closest('[data-step]');
-    if (Number(to) > Number(current.dataset.step) && ![...current.querySelectorAll('input,textarea')].every(x => x.reportValidity())) return;
+    if (Number(to) > Number(current.dataset.step) && ![...current.querySelectorAll('input,textarea,select')].every(x => x.reportValidity())) return;
     showStep(form, Number(to));
     form.scrollIntoView();
     return;
@@ -374,9 +413,21 @@ async function start() {
   });
   document.addEventListener('input', e => {
     const form = e.target.closest('[data-form="search"]');
-    if (form) { const v = new FormData(form); $('results').innerHTML = trainerRows(v.get('q'), v.get('skill'), v.get('max'), v.get('mode')); }
+    if (!form) return;
+    const { city, area, mode } = form.elements;
+    if (e.target === city) area.innerHTML = city.value ? options('All areas', areaCounts(city.value)) : '<option value="">Choose a city first</option>';
+    city.disabled = mode.value === 'Online';
+    area.disabled = city.disabled || !city.value;
+    $('results').innerHTML = trainerRows(city.value, area.value, form.elements.skill.value, form.elements.max.value, mode.value);
   });
   document.addEventListener('change', e => {
+    if (e.target.matches('[data-city]')) {
+      const other = e.target.value === 'Other', box = e.target.closest('form').querySelector('[data-other-city]');
+      box.hidden = !other;
+      box.querySelector('input').required = other;
+      $('areas').innerHTML = areaPicker(other ? 'Other' : e.target.value);
+      return;
+    }
     const id = e.target.dataset.status;
     if (id) run(sb.from('requests').update({ status: e.target.value }).eq('id', id)).then(() => say('Status saved.')).catch(console.error);
   });

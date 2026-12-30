@@ -144,3 +144,5 @@ form .save:not(.last){display:none}
 .lux .art strong{font-size:56px}
 .ava.mono{display:grid;place-items:center;flex:none;background:#17120f;color:#ffb184;font-weight:700;font-size:20px}
 :root[data-theme=game] :is(.stack figure,.stack .art,.stack::before){border-radius:0}
+.note{grid-column:1/-1;color:var(--mute);margin:0}
+[hidden]{display:none!important}
