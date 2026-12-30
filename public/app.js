@@ -243,7 +243,7 @@ async function myProfileView() {
   const others = all.filter(x => !['Personal training', 'Online coaching'].includes(x.name)).map(x => x.name + ' = ' + x.price).join('\n');
   const next = n => `<button type="button" class="pri" data-act="step" data-to="${n}">Next</button>`;
   const back = n => `<button type="button" data-act="step" data-to="${n}">Back</button>`;
-  return `<div class="hero"><h1>${me ? 'My profile' : 'Create your profile'}</h1><p>${me ? 'Status: <span class="pill">' + esc(me.status) + '</span>' : 'Three short steps.'}</p></div>
+  return `<div class="hero"><h1>${me ? 'My profile' : 'Create your profile'}</h1><p>${me ? 'Status: <span class="pill">' + esc(me.status) + '</span>' : 'Four short steps.'}</p></div>
   <form data-form="profile">
   <p class="stepbar"><span class="on">1. You</span><span>2. Training</span><span>3. Experience</span><span>4. Price</span></p>
   <section class="panel" data-step="1"><h2>About you</h2>
