@@ -179,3 +179,11 @@ create policy "own photo add" on storage.objects for insert to authenticated
   with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "own photo change" on storage.objects for update to authenticated
   using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Optional trainer profile details
+alter table public.trainers add column if not exists instagram text not null default '';
+alter table public.trainers add column if not exists facebook text not null default '';
+alter table public.trainers add column if not exists languages text not null default '';
+alter table public.trainers add column if not exists modes text not null default '';
+alter table public.trainers add column if not exists slots text not null default '';
+alter table public.trainers add column if not exists audience text not null default '';
