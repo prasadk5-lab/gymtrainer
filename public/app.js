@@ -249,6 +249,8 @@ async function myProfileView() {
   <section class="panel" data-step="1"><h2>About you</h2>
     <div class="photo">${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : '<span class="ava empty" aria-hidden="true">+</span>'}<label>Your photo<input type="file" name="photo" accept="image/*"></label></div>
     <div class="fields">${field('Your name', 'name', t.name, 'text', 'required minlength="2" ' + hint('Rahul Sharma'))}${field('Mobile number', 'phone', t.phone, 'tel', 'required pattern="\\+?[0-9 ]{10,15}" ' + hint('98765 43210'))}${field('Years of experience', 'years', t.years || 0, 'number', 'min="0" max="70"')}</div>
+    <h2>Your social pages</h2><p class="sub">Optional. Add them only if you have them.</p>
+    <div class="fields">${field('Instagram', 'instagram', t.instagram, 'text', hint('Username or page link'))}${field('Facebook', 'facebook', t.facebook, 'text', hint('Page or profile link'))}</div>
     <p class="acts">${next(2)}</p></section>
   <section class="panel" data-step="2" hidden><h2>Your training</h2>
     <div class="fields"><label>City<select name="city" data-city required><option value="">Choose city</option>${cities.map(c => `<option ${c === myCity ? 'selected' : ''}>${esc(c)}</option>`).join('')}<option value="Other">Other city</option></select></label><label data-other-city hidden>City name<input name="city_other"></label>${field('Gym name', 'gym', t.gym)}</div>
@@ -265,7 +267,7 @@ async function myProfileView() {
     <details><summary>Add more details (optional)</summary>
       ${box('About me', 'bio', t.bio, 'How you train people')}
       ${box('Other services', 'services', others, 'Diet plan = 1500')}
-      <div class="fields">${field('Gym timings', 'gym_timing', t.gym_timing)}${field('Instagram', 'instagram', t.instagram)}${field('Facebook', 'facebook', t.facebook)}${field('Profile link name', 'slug', t.slug, 'text', 'pattern="[a-z0-9\\-]{3,40}" title="3 to 40 small letters, numbers or -" ' + hint('Made from your name'))}</div></details>
+      <div class="fields">${field('Gym timings', 'gym_timing', t.gym_timing)}${field('Profile link name', 'slug', t.slug, 'text', 'pattern="[a-z0-9\\-]{3,40}" title="3 to 40 small letters, numbers or -" ' + hint('Made from your name'))}</div></details>
     <p class="acts">${back(3)}</p></section>
   <p class="save"><button class="pri">Save profile</button></p></form>`;
 }
