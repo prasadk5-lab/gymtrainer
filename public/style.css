@@ -146,3 +146,13 @@ form .save:not(.last){display:none}
 :root[data-theme=game] :is(.stack figure,.stack .art,.stack::before){border-radius:0}
 .note{grid-column:1/-1;color:var(--mute);margin:0}
 [hidden]{display:none!important}
+/* warm banner for profile and dashboard */
+:root{--lux-bg:radial-gradient(circle at 85% 10%,#ffc9a3 0,transparent 55%),linear-gradient(135deg,#fffaf3,#fdeadb 55%,#f8d5b8);--lux-ink:#2a1608;--lux-sub:#8a4b12;--lux-line:#d9a566;--lux-chip:#fff;--lux-shadow:0 30px 60px -38px rgba(150,70,10,.55)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--lux-bg:radial-gradient(circle at 85% 10%,#8a3d10 0,transparent 60%),linear-gradient(135deg,#3a2416,#4a2a17);--lux-ink:#fff4ea;--lux-sub:#f0c48c;--lux-chip:rgba(255,255,255,.12)}}
+:root[data-theme=dark]{--lux-bg:radial-gradient(circle at 85% 10%,#8a3d10 0,transparent 60%),linear-gradient(135deg,#3a2416,#4a2a17);--lux-ink:#fff4ea;--lux-sub:#f0c48c;--lux-chip:rgba(255,255,255,.12)}
+:root:not([data-theme=game]) :is(.lux,.show){background:var(--lux-bg);color:var(--lux-ink);border:1px solid var(--lux-line);box-shadow:var(--lux-shadow)}
+:root:not([data-theme=game]) .lux .eyebrow{color:var(--lux-sub);font-weight:600}
+:root:not([data-theme=game]) .lux .tags span{background:var(--lux-chip);border:1px solid var(--lux-line)}
+:root:not([data-theme=game]) :is(.lux,.show) .btn{color:var(--lux-ink);border-color:var(--lux-line);background:var(--lux-chip)}
+:root:not([data-theme=game]) .lux img{border:6px solid #fff;box-shadow:0 24px 40px -24px rgba(90,40,5,.6)}
+:root:not([data-theme=game]) .show progress{accent-color:var(--acc)}
