@@ -138,3 +138,9 @@ figcaption{padding:12px 4px 2px}figcaption span{display:block}
 .stepbar span{flex:1;border-top:4px solid var(--line);padding-top:6px;font-weight:600}
 .stepbar .on{border-color:var(--acc)}
 form .save:not(.last){display:none}
+.stack .art,.lux .art{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center;padding:24px;color:#ff8a4c;background:radial-gradient(circle at 80% 10%,#7a3108,#17120f 65%)}
+.art svg{width:55%;max-width:200px}
+.art strong{font-size:28px;line-height:1.15;color:#f7f3ee;letter-spacing:-.01em}
+.lux .art strong{font-size:56px}
+.ava.mono{display:grid;place-items:center;flex:none;background:#17120f;color:#ffb184;font-weight:700;font-size:20px}
+:root[data-theme=game] :is(.stack figure,.stack .art,.stack::before){border-radius:0}

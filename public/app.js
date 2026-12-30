@@ -50,16 +50,19 @@ function trainerRows(q = '', skill = '', max = '', mode = '') {
   const has = (a, b) => a.toLowerCase().includes(b.trim().toLowerCase());
   const from = t => Math.min(...(t.services || []).map(s => Number(s.price)).filter(n => n > 0));
   return directory.filter(t => (!mode || String(t.modes || '').includes(mode)) && has(t.area + ' ' + t.city, q) && has(t.skills, skill) && (!Number(max) || from(t) <= Number(max)))
-    .map(t => `<article class="card"><div class="who">${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : `<span class="ava empty" aria-hidden="true">${esc(String(t.name).charAt(0))}</span>`}<div><h3>${esc(t.name)}</h3><div class="sub">${esc([t.area, t.city, t.gym].filter(Boolean).join(', '))}</div></div></div>
-      <div class="tags">${String(t.skills || '').split(',').map(x => x.trim()).filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="sub">${esc(t.years)} years, ${(t.certs || []).length} certifications</div>${t.modes || t.languages ? `<div class="sub">${esc([t.modes, t.languages].filter(Boolean).join(' · '))}</div>` : ''}
+    .map(t => `<article class="card"><div class="who">${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : `<span class="ava mono" aria-hidden="true">${esc(initials(t.name))}</span>`}<div><h3>${esc(t.name)}</h3><div class="sub">${esc([t.area, t.city, t.gym].filter(Boolean).join(', '))}</div></div></div>
+      <div class="tags">${String(t.skills || '').split(',').map(x => x.trim()).filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="sub">${esc([Number(t.years) > 0 ? t.years + ' years experience' : '', (t.certs || []).length ? t.certs.length + ' certifications' : ''].filter(Boolean).join(' · '))}</div>${t.modes || t.languages ? `<div class="sub">${esc([t.modes, t.languages].filter(Boolean).join(' · '))}</div>` : ''}
       <div class="foot"><b>${isFinite(from(t)) ? 'From ' + money(from(t)) : 'Ask for price'}</b><a class="btn pri" href="#/t/${esc(t.slug)}">View profile</a></div></article>`).join('')
     || '<p class="sub">No trainers found. Try a wider area or budget.</p>';
 }
+const initials = name => String(name || '').trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0).toUpperCase()).join('');
+const DUMBBELL = '<svg viewBox="0 0 120 60" fill="currentColor" aria-hidden="true"><rect x="6" y="18" width="10" height="24" rx="4"/><rect x="19" y="8" width="14" height="44" rx="5"/><rect x="33" y="26" width="54" height="8"/><rect x="87" y="8" width="14" height="44" rx="5"/><rect x="104" y="18" width="10" height="24" rx="4"/></svg>';
 function heroCard() {
-  const t = directory.find(x => x.photo_url) || directory[0];
-  return `<div class="stack"><figure>${t && t.photo_url ? `<img src="${esc(t.photo_url)}" alt="">` : `<div class="art" aria-hidden="true">${t ? esc(String(t.name).charAt(0)) : '🏋️'}</div>`}
-    <figcaption><b>${esc(t ? t.name : 'Your profile here')}</b><span class="sub">${esc(t ? [t.area, t.city].filter(Boolean).join(', ') : 'Trainers, sign in to get listed')}</span></figcaption></figure>
-    <span class="chip top">Free trial requests</span>${t ? `<span class="chip low">${esc(t.years)} years experience</span>` : ''}</div>`;
+  const t = directory.find(x => x.photo_url);
+  const years = t && Number(t.years) > 0 ? `<span class="chip low">${esc(t.years)} years experience</span>` : '';
+  return `<div class="stack"><figure>${t ? `<img src="${esc(t.photo_url)}" alt="">` : `<div class="art">${DUMBBELL}<strong>Train with a plan</strong></div>`}
+    <figcaption><b>${esc(t ? t.name : 'Personal trainers near you')}</b><span class="sub">${esc(t ? [t.area, t.city].filter(Boolean).join(', ') : 'Compare experience, certificates and price')}</span></figcaption></figure>
+    <span class="chip top">Free trial requests</span>${years}</div>`;
 }
 async function searchView() {
   directory = await run(sb.from('trainers').select('*').eq('status', 'approved').order('name').limit(500));
@@ -91,11 +94,12 @@ function profileCard(t) {
   const skills = String(t.skills || '').split(',').map(x => x.trim()).filter(Boolean);
   const prices = (t.services || []).map(x => Number(x.price)).filter(n => n > 0);
   const stats = [[esc(t.years), 'Years experience'], [(t.certs || []).length, 'Certifications'], [prices.length ? money(Math.min(...prices)) : 'Ask', 'Starting price']];
+  const shown = stats.filter(x => x[0] !== '0' && x[0] !== 0);
   return `<section class="lux"><div><p class="eyebrow">${esc([t.gym, t.area, t.city].filter(Boolean).join(' · '))}</p><h1>${esc(t.name)}</h1>
     <div class="tags">${skills.map(x => `<span>${esc(x)}</span>`).join('')}</div>
     <p class="acts"><button class="pri" data-act="book">Book a free trial</button>${whatsapp(t.phone) ? `<a class="btn" href="${whatsapp(t.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${t.phone ? `<a class="btn" href="tel:${esc(t.phone)}">Call ${esc(t.phone)}</a>` : ''}${[['instagram', 'Instagram'], ['facebook', 'Facebook']].map(([k, label]) => social(t[k], k) ? `<a class="btn" href="${esc(social(t[k], k))}" target="_blank" rel="noopener nofollow">${label}</a>` : '').join('')}</p></div>
-    ${t.photo_url ? `<img src="${esc(t.photo_url)}" alt="">` : `<div class="art" aria-hidden="true">${esc(String(t.name).charAt(0))}</div>`}</section>
-  <div class="tiles">${stats.map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join('')}</div>
+    ${t.photo_url ? `<img src="${esc(t.photo_url)}" alt="">` : `<div class="art">${DUMBBELL}<strong>${esc(initials(t.name))}</strong></div>`}</section>
+  <div class="tiles">${shown.map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join('')}</div>
   ${t.bio || t.gym_timing ? `<section class="band"><h2>About</h2><p class="pre lead">${esc(t.bio)}</p>${t.gym_timing ? `<p class="sub">Timings: ${esc(t.gym_timing)}</p>` : ''}</section>` : ''}
   ${t.languages || t.modes || t.slots || t.audience ? '<section class="band"><h2>Is this trainer right for you?</h2><div class="cards">' + [['Training mode', t.modes], ['Available slots', t.slots], ['Who I train', t.audience], ['Languages', t.languages]].filter(x => x[1]).map(([k, v]) => `<article class="card"><h3>${k}</h3><span>${esc(v)}</span></article>`).join('') + '</div></section>' : ''}
   ${(t.services || []).length ? '<section class="band"><h2>Services</h2><div class="cards">' + t.services.map(x => `<article class="card price"><h3>${esc(x.name)}</h3><b>${money(x.price)}</b><span class="sub">per month</span></article>`).join('') + '</div></section>' : ''}
