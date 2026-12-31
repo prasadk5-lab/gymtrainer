@@ -42,7 +42,7 @@ function accountChip() {
   return `<span class="account" title="Signed in as ${esc(email)}">${photo ? `<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="dot" aria-hidden="true">${esc(name.charAt(0).toUpperCase())}</span>`}<span><b>${esc(name)}</b><small>${esc(email)}</small></span></span><button data-act="logout">Sign out</button>`;
 }
 function nav() {
-  $('nav').innerHTML = '<a class="btn" href="#/">Find a trainer</a>' + (user
+  $('nav').innerHTML = (!user || admin ? '<a class="btn" href="#/">Find a trainer</a>' : '') + (user
     ? `<a class="btn" href="#/dashboard">Dashboard</a><a class="btn" href="#/clients">Clients</a><a class="btn" href="#/profile">My profile</a>${admin ? '<a class="btn" href="#/admin">Admin</a>' : ''}`
     : '<button class="pri" data-act="login">Trainer sign in</button>');
   $('nav').insertAdjacentHTML('beforeend', '<span class="modes" role="group" aria-label="Display mode">' + [['light', '☀', 'Light mode'], ['dark', '☾', 'Dark mode'], ['game', '🎮', 'Game mode']].map(([m, i, l]) => `<button data-act="theme" data-mode="${m}" aria-label="${l}" title="${l}">${i}</button>`).join('') + '</span>');
@@ -168,13 +168,14 @@ function profileCard(t) {
 }
 function showcase(link) {
   const live = me.status === 'approved';
-  const checks = [me.photo_url, me.bio, me.skills, me.gym, (me.certs || []).length, (me.services || []).length];
-  const score = Math.round(checks.filter(Boolean).length / checks.length * 100);
+  const checks = [['photo', me.photo_url], ['about me', me.bio], ['what you teach', me.skills], ['gym name', me.gym], ['certificates', (me.certs || []).length], ['price', (me.services || []).length]];
+  const missing = checks.filter(x => !x[1]).map(x => x[0]);
+  const score = Math.round((checks.length - missing.length) / checks.length * 100);
   const share = 'https://wa.me/?text=' + encodeURIComponent('Train with me: ' + link);
-  return `<section class="show">${me.photo_url ? `<img src="${esc(me.photo_url)}" alt="">` : ''}<div><h2>${live ? 'You are live' : 'Your profile is saved'}</h2>
-    <p>${live ? 'Share your page and start receiving trial requests.' : 'Status: ' + esc(me.status) + '. Clients see you after an admin approves it.'}</p>
-    <label>Profile strength ${score}%<progress max="100" value="${score}"></progress></label>
-    <p class="acts"><a class="btn" href="#/t/${esc(me.slug)}">View my page</a><a class="btn" href="#/profile">Improve profile</a>${live ? `<a class="btn" href="${share}" target="_blank" rel="noopener">Share on WhatsApp</a>` : ''}</p></div></section>`;
+  return `<section class="show">${me.photo_url ? `<img src="${esc(me.photo_url)}" alt="">` : ''}<div><h2>${live ? 'You are live' : me.status === 'pending' ? 'Waiting for approval' : 'Your profile is not approved'}</h2>
+    <p>${live ? 'Share your page and start receiving trial requests.' : me.status === 'pending' ? 'Your profile is saved. Clients can see you after an admin approves it.' : 'Clients cannot see your profile. Check your details or contact the admin.'}</p>
+    <label>Profile strength ${score}%<progress max="100" value="${score}"></progress></label>${missing.length ? `<p>Still to add: ${esc(missing.join(', '))}.</p>` : ''}
+    <p class="acts"><a class="btn" href="#/t/${esc(me.slug)}">View my page</a><a class="btn" href="#/profile">Edit profile</a>${live ? `<a class="btn" href="${share}" target="_blank" rel="noopener">Share on WhatsApp</a>` : ''}</p></div></section>`;
 }
 async function trainerView(slug) {
   const t = await run(sb.from('trainers').select('*').eq('slug', slug).maybeSingle());
@@ -196,13 +197,12 @@ async function dashboardView() {
   const due = clients.filter(c => c.fee_due && c.fee_due <= soon);
   const link = location.origin + '/#/t/' + me.slug;
   const tiles = [[requests.filter(r => r.status === 'new').length, 'New requests'], [clients.length, 'Active clients'], [here.size, 'Present today'], [due.length, 'Fees due']];
-  return `<h1 class="page">Hello, ${esc(me.name)}</h1><div class="tiles">${tiles.map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join('')}</div>${showcase(link)}<section class="panel"><h2>Your public profile</h2>${me.status === 'approved'
-    ? `<p><a href="#/t/${esc(me.slug)}">${esc(link)}</a></p><button data-act="copy" data-text="${esc(link)}">Copy link</button><p><span class="qr" data-qr="${esc(link)}"></span></p>`
-    : `<p>Status: <b>${esc(me.status)}</b>. Clients can see you after an admin approves your profile.</p>`}</section>
-  <section class="panel"><h2>Requests</h2>${requests.map(r => `<div class="row"><div><b>${esc(r.name)}</b> <span class="sub">${r.type === 'trial' ? 'Free trial' : 'Enquiry'}, ${nice(r.created_at)}</span><div><a href="tel:${esc(r.phone)}">${esc(r.phone)}</a></div><div class="sub">${esc([r.goal, r.preferred_date && 'Wants ' + nice(r.preferred_date)].filter(Boolean).join(', '))}</div></div>
-    <label>Status<select data-status="${esc(r.id)}">${['new','contacted','joined','closed'].map(s => `<option ${s === r.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>${clients.some(c => c.phone === r.phone && c.name === r.name) ? '<span class="sub">In Clients ✓</span>' : `<button data-act="convert" data-id="${esc(r.id)}">Add as client</button>`}</div>`).join('') || '<p class="sub">No requests yet. Share your profile link.</p>'}</section>
-  <section class="panel"><h2>Attendance today (${here.size} of ${clients.length})</h2>${clients.map(c => `<div class="row"><div><a href="#/client/${c.id}">${esc(c.name)}</a></div><button data-act="mark" data-id="${c.id}" data-on="${here.has(c.id) ? 1 : ''}" class="${here.has(c.id) ? 'pri' : ''}">${here.has(c.id) ? 'Present ✓' : 'Mark present'}</button></div>`).join('') || '<p class="sub">No active clients yet.</p>'}</section>
-  <section class="panel"><h2>Fees due</h2>${due.map(c => `<div class="row"><div><a href="#/client/${c.id}">${esc(c.name)}</a><div class="sub">${money(c.monthly_fee)}, ${c.fee_due < today() ? 'overdue since' : 'due'} ${nice(c.fee_due)}</div></div></div>`).join('') || '<p class="sub">Nothing due in the next 7 days.</p>'}</section>`;
+  const live = me.status === 'approved', started = clients.length > 0;
+  return `<h1 class="page">Hello, ${esc(me.name)}</h1>${started ? `<div class="tiles">${tiles.map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join('')}</div>` : ''}${showcase(link)}${live ? `<section class="panel"><h2>Your public profile</h2><p><a href="#/t/${esc(me.slug)}">${esc(link)}</a></p><button data-act="copy" data-text="${esc(link)}">Copy link</button><p><span class="qr" data-qr="${esc(link)}"></span></p></section>` : ''}${started ? '' : `<section class="panel"><h2>Next step</h2><p class="sub">Add a client to track attendance and fees.</p><a class="btn pri" href="#/clients">Add a client</a></section>`}
+  ${!live && !requests.length ? '' : `<section class="panel"><h2>Requests</h2>${requests.map(r => `<div class="row"><div><b>${esc(r.name)}</b> <span class="sub">${r.type === 'trial' ? 'Free trial' : 'Enquiry'}, ${nice(r.created_at)}</span><div><a href="tel:${esc(r.phone)}">${esc(r.phone)}</a></div><div class="sub">${esc([r.goal, r.preferred_date && 'Wants ' + nice(r.preferred_date)].filter(Boolean).join(', '))}</div></div>
+    <label>Status<select data-status="${esc(r.id)}">${['new','contacted','joined','closed'].map(s => `<option ${s === r.status ? 'selected' : ''}>${s}</option>`).join('')}</select></label>${clients.some(c => c.phone === r.phone && c.name === r.name) ? '<span class="sub">In Clients ✓</span>' : `<button data-act="convert" data-id="${esc(r.id)}">Add as client</button>`}</div>`).join('') || '<p class="sub">No requests yet. Share your profile link.</p>'}</section>`}
+  ${!started ? '' : `<section class="panel"><h2>Attendance today (${here.size} of ${clients.length})</h2>${clients.map(c => `<div class="row"><div><a href="#/client/${c.id}">${esc(c.name)}</a></div><button data-act="mark" data-id="${c.id}" data-on="${here.has(c.id) ? 1 : ''}" class="${here.has(c.id) ? 'pri' : ''}">${here.has(c.id) ? 'Present ✓' : 'Mark present'}</button></div>`).join('') || '<p class="sub">No active clients yet.</p>'}</section>
+  <section class="panel"><h2>Fees due</h2>${due.map(c => `<div class="row"><div><a href="#/client/${c.id}">${esc(c.name)}</a><div class="sub">${money(c.monthly_fee)}, ${c.fee_due < today() ? 'overdue since' : 'due'} ${nice(c.fee_due)}</div></div></div>`).join('') || '<p class="sub">Nothing due in the next 7 days.</p>'}</section>`}`;
 }
 
 const CHOICES = {
