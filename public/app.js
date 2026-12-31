@@ -378,7 +378,9 @@ function adminRow(t) {
       <div class="sub">${missing.length ? 'Missing: ' + esc(missing.join(', ')) : 'Profile complete'}</div></div></div>
     <div class="acts"><span class="status ${esc(t.status)}">${esc(t.status === 'pending' ? 'waiting' : t.status)}</span>${t.phone ? `<a class="btn" href="tel:${esc(t.phone)}">Call</a>` : ''}
       ${t.status !== 'approved' ? act('approved', 'Approve', 'pri') : ''}${t.status !== 'rejected' ? act('rejected', t.status === 'approved' ? 'Hide' : 'Reject', 'del') : ''}</div>
-    <details class="more"><summary>View profile</summary>${profileCard(t)}</details></article>`;
+    <details class="more"><summary>View profile</summary>${profileCard(t)}</details>
+    <details class="more remove"><summary>Delete</summary><p>This permanently deletes the profile with its clients, attendance, fees and requests. It cannot be undone.</p>
+      <label>Type <b>${esc(t.name)}</b> to confirm<input autocomplete="off"></label><button class="del" data-act="delete-trainer" data-id="${t.id}" data-name="${esc(t.name)}">Delete permanently</button></details></article>`;
 }
 function applyAdminFilter() {
   let shown = 0;
@@ -521,6 +523,18 @@ const login = () => run(sb.auth.signInWithOAuth({ provider: 'google', options: {
 async function act(button) {
   const { act: what, id, to } = button.dataset;
   if (what === 'login') return login();
+  if (what === 'delete-trainer') {
+    const typed = button.closest('.remove').querySelector('input').value.trim().toLowerCase();
+    if (typed !== button.dataset.name.trim().toLowerCase()) { say('Type the trainer name exactly to confirm.'); return; }
+    button.disabled = true;
+    try {
+      const gone = await run(sb.from('trainers').delete().eq('id', id).select('id'));
+      if (!gone.length) { say('Not deleted. Run supabase/admin-delete.sql in Supabase first.'); return; }
+      say('Trainer profile deleted.');
+      await render();
+    } finally { button.disabled = false; }
+    return;
+  }
   if (what === 'bio-line') {
     const bio = button.closest('form').elements.bio, line = button.textContent;
     if (!bio.value.includes(line)) bio.value = `${bio.value.trim()} ${line}`.trim().slice(0, 2000);
