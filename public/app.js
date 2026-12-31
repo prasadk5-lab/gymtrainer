@@ -150,14 +150,28 @@ function whatsapp(phone) {
   if (n.length === 10) n = '91' + n;
   return n.length >= 11 ? `https://wa.me/${n}?text=${encodeURIComponent('Hi, I want a free trial.')}` : '';
 }
+const SOCIAL_ICONS = {
+  instagram: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M5 18l5-5 3 3 3-3 3 3"/></svg>',
+  facebook: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19c0-3.5 2.5-5.5 6-5.5s6 2 6 5.5M16 5.5a3 3 0 010 5.5M18 14c2 .8 3 2.5 3 5"/></svg>'
+};
+function socialCards(t) {
+  const cards = [['instagram', 'Instagram', 'Workouts and updates'], ['facebook', 'Facebook', 'Page and community']].map(([k, label, hint]) => {
+    const link = social(t[k], k);
+    if (!link) return '';
+    const path = new URL(link).pathname.replace(/^\/|\/$/g, '');
+    const handle = path && !path.includes('/') && !path.endsWith('.php') ? '@' + path : hint;
+    return `<a class="social ${k}" href="${esc(link)}" target="_blank" rel="noopener nofollow"><i>${SOCIAL_ICONS[k]}</i><span><b>${label}</b><small>${esc(handle)}</small></span><em aria-hidden="true">↗</em></a>`;
+  }).join('');
+  return cards ? `<p class="label">Follow ${esc(String(t.name).split(' ')[0])}</p><div class="socials">${cards}</div>` : '';
+}
 function profileCard(t) {
   const skills = String(t.skills || '').split(',').map(x => x.trim()).filter(Boolean);
   const prices = (t.services || []).map(x => Number(x.price)).filter(n => n > 0);
   const stats = [[esc(t.years), 'Years experience'], [(t.certs || []).length, 'Certifications'], [prices.length ? money(Math.min(...prices)) : 'Ask', 'Starting price']];
   const shown = stats.filter(x => x[0] !== '0' && x[0] !== 0);
-  return `<section class="lux"><div><p class="eyebrow">${esc([t.gym, t.area, t.city].filter(Boolean).join(' · '))}</p><h1>${esc(t.name)}</h1>
-    <div class="tags">${skills.map(x => `<span>${esc(x)}</span>`).join('')}</div>
-    <p class="acts"><button class="pri" data-act="book">Book a free trial</button>${whatsapp(t.phone) ? `<a class="btn" href="${whatsapp(t.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${t.phone ? `<a class="btn" href="tel:${esc(t.phone)}">Call ${esc(t.phone)}</a>` : ''}${[['instagram', 'Instagram'], ['facebook', 'Facebook']].map(([k, label]) => social(t[k], k) ? `<a class="btn" href="${esc(social(t[k], k))}" target="_blank" rel="noopener nofollow">${label}</a>` : '').join('')}</p></div>
+  return `<section class="lux"><div><h1>${esc(t.name)}</h1>${t.gym || t.area || t.city ? `<p class="eyebrow">📍 ${esc([t.gym, t.area, t.city].filter(Boolean).join(', '))}</p>` : ''}
+    ${skills.length ? `<p class="label">Specialises in</p><div class="tags big">${skills.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
+    <p class="acts"><button class="pri" data-act="book">Book a free trial</button>${whatsapp(t.phone) ? `<a class="btn" href="${whatsapp(t.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${t.phone ? `<a class="btn" href="tel:${esc(t.phone)}">Call ${esc(t.phone)}</a>` : ''}</p>${socialCards(t)}</div>
     ${t.photo_url ? `<img src="${esc(t.photo_url)}" alt="">` : `<div class="art">${DUMBBELL}<strong>${esc(initials(t.name))}</strong></div>`}</section>
   <div class="tiles">${shown.map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join('')}</div>
   ${t.bio || t.gym_timing ? `<section class="band"><h2>About</h2><p class="pre lead">${esc(t.bio)}</p>${t.gym_timing ? `<p class="sub">Timings: ${esc(t.gym_timing)}</p>` : ''}</section>` : ''}
