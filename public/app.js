@@ -221,18 +221,22 @@ const parseCert = c => {
   const year = parts.length > 1 && /^(19|20)\d\d$/.test(parts[parts.length - 1]) ? parts.pop() : '';
   return { name: parts.shift() || '', by: parts.join(', '), year };
 };
-function entryRows(kind, items) {
+function entryHtml(kind, x, i, open) {
   const cell = (label, name, value, extra = '') => `<label>${label}<input name="${name}" value="${esc(value)}" ${extra}></label>`;
-  const year = 'inputmode="numeric" pattern="(19|20)[0-9]{2}" title="4 digit year, like 2021" maxlength="4"';
-  const count = Math.max(items.length, 3);
-  return Array.from({ length: count }, (_, i) => {
-    const x = items[i] || {};
-    const fields = kind === 'work'
-      ? cell('Your role', `work_role_${i}`, x.role || '', 'placeholder="Fitness trainer"') + cell('Gym or company', `work_place_${i}`, x.place || '', 'placeholder="Gym name"') + cell('From year', `work_from_${i}`, x.from || '', year) + cell('To year (empty if still there)', `work_to_${i}`, x.to || '', year)
-      : cell('Certificate', `cert_name_${i}`, x.name || '', 'placeholder="Personal Trainer"') + cell('Given by', `cert_by_${i}`, x.by || '', 'placeholder="Institute name"') + cell('Year', `cert_year_${i}`, x.year || '', year);
-    return `<details class="entry" ${i === 0 || x.role || x.place || x.name ? 'open' : ''}><summary>${kind === 'work' ? 'Job' : 'Certificate'} ${i + 1}</summary><div class="fields">${fields}</div></details>`;
-  }).join('');
+  const year = 'data-year inputmode="numeric" pattern="(19|20)[0-9]{2}" title="4 digit year, like 2021" maxlength="4"';
+  const fields = kind === 'work'
+    ? cell('Your role', `work_role_${i}`, x.role || '', 'placeholder="Fitness trainer"') + cell('Gym or company', `work_place_${i}`, x.place || '', 'placeholder="Gym name"') + cell('From year', `work_from_${i}`, x.from || '', year) + cell('To year (empty if still there)', `work_to_${i}`, x.to || '', year)
+    : cell('Certificate', `cert_name_${i}`, x.name || '', 'placeholder="Personal Trainer"') + cell('Given by', `cert_by_${i}`, x.by || '', 'placeholder="Institute name"') + cell('Year', `cert_year_${i}`, x.year || '', year);
+  return `<details class="entry" data-i="${i}" ${open ? 'open' : ''}><summary>${esc((kind === 'work' ? x.role || x.place : x.name) || (kind === 'work' ? 'Job' : 'Certificate'))}</summary><div class="fields">${fields}</div><p class="acts"><button type="button" class="del" data-act="remove-entry">Remove</button></p></details>`;
 }
+function entryRows(kind, items) {
+  const list = items.length ? items : [{}];
+  return `<div data-entries="${kind}">${list.map((x, i) => entryHtml(kind, x, i, i === 0)).join('')}</div>
+    <p><button type="button" data-act="add-entry" data-kind="${kind}">+ Add ${kind === 'work' ? 'job' : 'certificate'}</button></p>`;
+}
+document.addEventListener('input', e => {
+  if (e.target.matches('[data-year]')) e.target.setCustomValidity(Number(e.target.value) > new Date().getFullYear() ? 'The year cannot be in the future.' : '');
+});
 const capName = x => String(x || '').trim().replace(/\s+/g, ' ').replace(/(^|[ .-])(\p{Ll})/gu, (m, gap, c) => gap + c.toUpperCase()).replace(/(^| )(\p{Lu}')(\p{Ll})/gu, (m, gap, start, c) => gap + start + c.toUpperCase());
 function showStep(form, n) {
   form.querySelectorAll('[data-step]').forEach(x => { x.hidden = x.dataset.step !== String(n); });
@@ -453,6 +457,14 @@ const login = () => run(sb.auth.signInWithOAuth({ provider: 'google', options: {
 async function act(button) {
   const { act: what, id, to } = button.dataset;
   if (what === 'login') return login();
+  if (what === 'add-entry') {
+    const box = button.closest('[data-step]').querySelector(`[data-entries="${button.dataset.kind}"]`);
+    const i = 1 + Math.max(-1, ...[...box.children].map(x => Number(x.dataset.i)));
+    box.insertAdjacentHTML('beforeend', entryHtml(button.dataset.kind, {}, i, true));
+    box.lastElementChild.querySelector('input').focus();
+    return;
+  }
+  if (what === 'remove-entry') { button.closest('.entry').remove(); return; }
   if (what === 'compare-clear') { compare.clear(); refreshCompare(); return; }
   if (what === 'step') {
     const form = button.closest('form'), current = button.closest('[data-step]');
