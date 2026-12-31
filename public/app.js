@@ -34,11 +34,19 @@ async function loadUser(session) {
     p => { say('New request from ' + p.new.name); if (location.hash === '#/dashboard') render(); }).subscribe();
 }
 
+function accountChip() {
+  const info = user.user_metadata || {};
+  const email = user.email || info.email || '';
+  const name = (me && me.name) || info.full_name || info.name || email.split('@')[0] || 'Trainer';
+  const photo = (me && me.photo_url) || info.avatar_url || '';
+  return `<span class="account" title="Signed in as ${esc(email)}">${photo ? `<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="dot" aria-hidden="true">${esc(name.charAt(0).toUpperCase())}</span>`}<span><b>${esc(name)}</b><small>${esc(email)}</small></span></span><button data-act="logout">Sign out</button>`;
+}
 function nav() {
   $('nav').innerHTML = '<a class="btn" href="#/">Find a trainer</a>' + (user
-    ? `<a class="btn" href="#/dashboard">Dashboard</a><a class="btn" href="#/clients">Clients</a><a class="btn" href="#/profile">My profile</a>${admin ? '<a class="btn" href="#/admin">Admin</a>' : ''}<button data-act="logout">Sign out</button>`
+    ? `<a class="btn" href="#/dashboard">Dashboard</a><a class="btn" href="#/clients">Clients</a><a class="btn" href="#/profile">My profile</a>${admin ? '<a class="btn" href="#/admin">Admin</a>' : ''}`
     : '<button class="pri" data-act="login">Trainer sign in</button>');
   $('nav').insertAdjacentHTML('beforeend', '<span class="modes" role="group" aria-label="Display mode">' + [['light', '☀', 'Light mode'], ['dark', '☾', 'Dark mode'], ['game', '🎮', 'Game mode']].map(([m, i, l]) => `<button data-act="theme" data-mode="${m}" aria-label="${l}" title="${l}">${i}</button>`).join('') + '</span>');
+  if (user) $('nav').insertAdjacentHTML('beforeend', accountChip());
   const here = location.hash.split('/')[1] || '';
   $('nav').querySelectorAll('a').forEach(a => { if (a.hash.slice(2) === here) a.setAttribute('aria-current', 'page'); });
 }

@@ -171,3 +171,10 @@ form .save:not(.last){display:none}
 .compare tbody th{color:var(--mute);font-weight:600;width:22%}
 .activity table{min-width:760px}
 .activity tbody th{color:var(--ink);width:auto}
+.account{display:flex;align-items:center;gap:8px;margin-left:8px;padding:4px 14px 4px 4px;border:1px solid var(--line);border-radius:99px;background:var(--card);min-width:0}
+.account img,.account .dot{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:none}
+.account .dot{display:grid;place-items:center;background:var(--acc);color:var(--on);font-weight:700}
+.account>span:last-child{display:block;min-width:0;line-height:1.25}
+.account b,.account small{display:block;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account b{font-size:14px}.account small{font-size:12px;color:var(--mute)}
+:root[data-theme=game] :is(.account,.account img,.account .dot){border-radius:0}
