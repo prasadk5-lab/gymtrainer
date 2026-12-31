@@ -42,9 +42,9 @@ function accountChip() {
   return `<span class="account" title="Signed in as ${esc(email)}">${photo ? `<img src="${esc(photo)}" alt="" referrerpolicy="no-referrer">` : `<span class="dot" aria-hidden="true">${esc(name.charAt(0).toUpperCase())}</span>`}<span><b>${esc(name)}</b><small>${esc(email)}</small></span></span><button data-act="logout">Sign out</button>`;
 }
 function nav() {
-  $('nav').innerHTML = (!user || admin ? '<a class="btn" href="#/">Find a trainer</a>' : '') + (user
-    ? `<a class="btn" href="#/dashboard">Dashboard</a><a class="btn" href="#/clients">Clients</a><a class="btn" href="#/profile">My profile</a>${admin ? '<a class="btn" href="#/admin">Admin</a>' : ''}`
-    : '<button class="pri" data-act="login">Trainer sign in</button>');
+  $('nav').innerHTML = !user ? '<a class="btn" href="#/">Find a trainer</a><button class="pri" data-act="login">Trainer sign in</button>'
+    : admin ? '<a class="btn" href="#/admin" aria-current="page">Dashboard</a>'
+    : '<a class="btn" href="#/dashboard">Dashboard</a><a class="btn" href="#/clients">Clients</a><a class="btn" href="#/profile">My profile</a>';
   $('nav').insertAdjacentHTML('beforeend', '<span class="modes" role="group" aria-label="Display mode">' + [['light', '☀', 'Light mode'], ['dark', '☾', 'Dark mode'], ['game', '🎮', 'Game mode']].map(([m, i, l]) => `<button data-act="theme" data-mode="${m}" aria-label="${l}" title="${l}">${i}</button>`).join('') + '</span>');
   if (user) $('nav').insertAdjacentHTML('beforeend', accountChip());
   const here = location.hash.split('/')[1] || '';
@@ -338,16 +338,51 @@ async function activityPanel() {
   const head = ['Trainer', 'Last active', 'Days active (7)', 'Dashboard', 'Clients', 'Profile', 'Profile saves', 'Clients added'];
   return `<section class="panel"><h2>Trainer activity</h2><p class="sub">Time and actions cover the last 30 days. Time is approximate.</p><div class="compare activity"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${(data || []).map(r => `<tr><th scope="row">${esc(r.name)}</th><td>${when(r.last_active)}</td><td>${esc(r.days_7)}</td><td>${mins(r.dashboard_secs)}</td><td>${mins(r.clients_secs)}</td><td>${mins(r.profile_secs)}</td><td>${esc(r.profile_saves)}</td><td>${esc(r.clients_added)}</td></tr>`).join('')}</tbody></table></div></section>`;
 }
+const adminFilter = { status: '', city: '', text: '' };
+const STATUS = [['pending', 'Waiting for approval'], ['approved', 'Approved'], ['rejected', 'Rejected'], ['all', 'All trainers']];
+const missingFrom = t => [['photo', t.photo_url], ['phone', t.phone], ['area', t.area], ['skills', t.skills], ['price', (t.services || []).length], ['certificates', (t.certs || []).length]].filter(x => !x[1]).map(x => x[0]);
+function adminRow(t) {
+  const missing = missingFrom(t);
+  const act = (to, label, cls) => `<button class="${cls}" data-act="review" data-id="${t.id}" data-to="${to}">${label}</button>`;
+  return `<article class="trow" data-status-of="${esc(t.status)}" data-city="${esc(place(t.city))}" data-text="${esc([t.name, t.area, t.city, t.gym, t.phone].join(' ').toLowerCase())}">
+    <div class="who">${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : `<span class="ava mono" aria-hidden="true">${esc(initials(t.name))}</span>`}<div><b>${esc(t.name)}</b>
+      <div class="sub">${esc([t.area, t.city].filter(Boolean).join(', ') || 'No location')} · Joined ${nice(t.created_at)}</div>
+      <div class="sub">${missing.length ? 'Missing: ' + esc(missing.join(', ')) : 'Profile complete'}</div></div></div>
+    <div class="acts"><span class="status ${esc(t.status)}">${esc(t.status === 'pending' ? 'waiting' : t.status)}</span>${t.phone ? `<a class="btn" href="tel:${esc(t.phone)}">Call</a>` : ''}
+      ${t.status !== 'approved' ? act('approved', 'Approve', 'pri') : ''}${t.status !== 'rejected' ? act('rejected', t.status === 'approved' ? 'Hide' : 'Reject', 'del') : ''}</div>
+    <details class="more"><summary>View profile</summary>${profileCard(t)}</details></article>`;
+}
+function applyAdminFilter() {
+  let shown = 0;
+  document.querySelectorAll('.trow').forEach(row => {
+    const ok = (adminFilter.status === 'all' || row.dataset.statusOf === adminFilter.status)
+      && (!adminFilter.city || row.dataset.city === adminFilter.city) && row.dataset.text.includes(adminFilter.text.trim().toLowerCase());
+    row.hidden = !ok;
+    if (ok) shown++;
+  });
+  document.querySelectorAll('[data-act="admin-tab"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.to === adminFilter.status)));
+  if ($('admin-empty')) $('admin-empty').hidden = shown > 0;
+}
 async function adminView() {
   const all = await run(sb.from('trainers').select('*').order('created_at', { ascending: false }));
-  return await activityPanel() + '<h1>Approve trainers</h1>' + (all.map(t => `${profileCard(t)}<p class="acts">Status: <b>${esc(t.status)}</b><button class="pri" data-act="review" data-id="${t.id}" data-to="approved">Approve</button><button class="del" data-act="review" data-id="${t.id}" data-to="rejected">Reject or hide</button></p>`).join('') || '<p>No trainers yet.</p>');
+  const count = status => status === 'all' ? all.length : all.filter(t => t.status === status).length;
+  if (!adminFilter.status) adminFilter.status = count('pending') ? 'pending' : 'all';
+  const week = all.filter(t => Date.now() - new Date(t.created_at) < 7 * 864e5).length;
+  const cities = counts(all.map(t => place(t.city)).filter(Boolean));
+  return `<h1 class="page">Admin dashboard</h1><p class="sub">${week} new in the last 7 days.</p>
+  <div class="tiles">${STATUS.map(([k, label]) => `<button type="button" data-act="admin-tab" data-to="${k}"><b>${count(k)}</b><span>${label}</span></button>`).join('')}</div>
+  <div class="fields adminfind"><label>Search name, area, gym or phone<input id="admin-text" value="${esc(adminFilter.text)}"></label><label>City<select id="admin-city">${options('All cities', cities, adminFilter.city)}</select></label></div>
+  <div class="trows">${all.map(adminRow).join('')}</div><p class="note" id="admin-empty" hidden>No trainers in this list.</p>
+  <details class="band"><summary><b>Trainer activity</b></summary>${await activityPanel()}</details>`;
 }
 
 /* ---------- routing ---------- */
 async function render() {
   const mine = ++turn;
   nav();
-  const [, page = '', arg] = location.hash.split('/');
+  let [, page = '', arg] = location.hash.split('/');
+  // An admin only manages trainers: the trainer and search screens lead to the admin dashboard.
+  if (admin && ['', 'dashboard', 'profile', 'clients', 'client', 'compare'].includes(page)) page = 'admin';
   let html;
   try {
     const needsLogin = ['dashboard','profile','clients','client','admin'].includes(page);
@@ -371,6 +406,7 @@ async function render() {
   }
   if (mine !== turn) return; // a newer screen was requested meanwhile
   $('main').innerHTML = html;
+  if (page === 'admin') applyAdminFilter();
   trackPage(page);
   if (window.QRCode) document.querySelectorAll('[data-qr]').forEach(el => new QRCode(el, { text: el.dataset.qr, width: 160, height: 160 }));
 }
@@ -457,6 +493,7 @@ const login = () => run(sb.auth.signInWithOAuth({ provider: 'google', options: {
 async function act(button) {
   const { act: what, id, to } = button.dataset;
   if (what === 'login') return login();
+  if (what === 'admin-tab') { adminFilter.status = to; applyAdminFilter(); return; }
   if (what === 'add-entry') {
     const box = button.closest('[data-step]').querySelector(`[data-entries="${button.dataset.kind}"]`);
     const i = 1 + Math.max(-1, ...[...box.children].map(x => Number(x.dataset.i)));
@@ -538,7 +575,11 @@ async function start() {
     area.disabled = city.disabled || !city.value;
     $('results').innerHTML = trainerRows(city.value, area.value, form.elements.skill.value, form.elements.max.value, mode.value);
   });
+  document.addEventListener('input', e => {
+    if (e.target.id === 'admin-text') { adminFilter.text = e.target.value; applyAdminFilter(); }
+  });
   document.addEventListener('change', e => {
+    if (e.target.id === 'admin-city') { adminFilter.city = e.target.value; applyAdminFilter(); return; }
     if (e.target.matches('[data-cap]')) e.target.value = capName(e.target.value);
     const slug = e.target.dataset.compare;
     if (slug) {
