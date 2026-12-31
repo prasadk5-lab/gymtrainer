@@ -174,9 +174,9 @@ function profileCard(t) {
     <p class="acts"><button class="pri" data-act="book">Book a free trial</button>${whatsapp(t.phone) ? `<a class="btn" href="${whatsapp(t.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${t.phone ? `<a class="btn" href="tel:${esc(t.phone)}">Call ${esc(t.phone)}</a>` : ''}</p>${socialCards(t)}</div>
     ${t.photo_url ? `<img src="${esc(t.photo_url)}" alt="">` : `<div class="art">${DUMBBELL}<strong>${esc(initials(t.name))}</strong></div>`}</section>
   <div class="tiles">${shown.map(([n, l]) => `<div><b>${n}</b><span>${l}</span></div>`).join('')}</div>
-  ${t.bio || t.gym_timing ? `<section class="band"><h2>About</h2><p class="pre lead">${esc(t.bio)}</p>${t.gym_timing ? `<p class="sub">Timings: ${esc(t.gym_timing)}</p>` : ''}</section>` : ''}
-  ${t.modes || t.slots || t.audience ? '<section class="band"><h2>Is this trainer right for you?</h2><div class="cards">' + [['Training mode', t.modes], ['Available slots', t.slots], ['Who I train', t.audience]].filter(x => x[1]).map(([k, v]) => `<article class="card"><h3>${k}</h3><span>${esc(v)}</span></article>`).join('') + '</div></section>' : ''}
   ${(t.services || []).length ? '<section class="band"><h2>Services</h2><div class="cards">' + t.services.map(x => `<article class="card price"><h3>${esc(x.name)}</h3><b>${money(x.price)}</b><span class="sub">per month</span></article>`).join('') + '</div></section>' : ''}
+  ${t.modes || t.slots || t.audience || t.gym_timing ? '<section class="band"><h2>When and where I train</h2><div class="cards">' + [['Training mode', t.modes], ['Available slots', t.slots], ['Who I train', t.audience], ['Gym timings', t.gym_timing]].filter(x => x[1]).map(([k, v]) => `<article class="card"><h3>${k}</h3><span>${esc(v)}</span></article>`).join('') + '</div></section>' : ''}
+  ${t.bio ? `<section class="band"><h2>About me</h2><p class="pre lead">${esc(t.bio)}</p></section>` : ''}
   ${(t.work || []).length ? '<section class="band"><h2>Experience</h2><ul class="timeline">' + t.work.map(w => `<li>${w.from || w.to ? `<span class="when">${esc(w.from || '')}${w.from ? ' – ' : ''}${esc(w.to || 'Present')}</span>` : ''}<b>${esc(w.role || w.place)}</b>${w.role && w.place ? `<span class="sub">${esc(w.place)}</span>` : ''}</li>`).join('') + '</ul></section>' : ''}
   ${(t.certs || []).length ? '<section class="band"><h2>Certifications</h2><div class="cards">' + t.certs.map(parseCert).map(c => `<article class="card">${c.year ? `<span class="when">${esc(c.year)}</span>` : ''}<h3>${esc(c.name)}</h3><span class="sub">${esc(c.by)}</span></article>`).join('') + '</div></section>' : ''}`;
 }
@@ -194,7 +194,12 @@ function showcase(link) {
 async function trainerView(slug) {
   const t = await run(sb.from('trainers').select('*').eq('slug', slug).maybeSingle());
   if (!t) return '<section class="panel"><p>This trainer profile is not available.</p></section>';
-  return profileCard(t) + `<section class="panel" id="book"><h2>Book a free trial or ask to join</h2>
+  if (user && (t.id === user.id || admin)) {
+    const own = t.id === user.id, link = location.origin + '/#/t/' + t.slug;
+    const top = `<div class="preview"><span>${own ? 'This is how clients see your page.' : 'Preview of the client page.'}</span><span class="acts">${own ? `<a class="btn" href="#/profile">Edit profile</a>${t.status === 'approved' ? `<a class="btn pri" href="https://wa.me/?text=${encodeURIComponent('Train with me: ' + link)}" target="_blank" rel="noopener">Share on WhatsApp</a>` : ''}` : '<a class="btn" href="#/admin">Back to dashboard</a>'}</span></div>`;
+    return top + `<div class="as-preview">${profileCard(t)}</div>`;
+  }
+  return profileCard(t) + `<div class="bookbar"><button class="pri" data-act="book">Book a free trial</button></div><section class="panel" id="book"><h2>Book a free trial or ask to join</h2>
   <form data-form="request" data-trainer="${esc(t.id)}" class="fields">${field('Your name', 'name', '', 'text', 'required minlength="2"')}${field('Your phone', 'phone', '', 'tel', 'required pattern="\\+?[0-9 ]{10,15}"')}${field('Your goal', 'goal')}<label>I want<select name="type"><option value="trial">Free trial session</option><option value="enquiry">Joining enquiry</option></select></label>${field('Preferred date', 'preferred_date', '', 'date', `min="${today()}"`)}
   <label><input type="checkbox" required style="width:auto"> Share my name and phone with this trainer</label><button class="pri">Send request</button></form></section>`;
 }
@@ -219,6 +224,13 @@ async function dashboardView() {
   <section class="panel"><h2>Fees due</h2>${due.map(c => `<div class="row"><div><a href="#/client/${c.id}">${esc(c.name)}</a><div class="sub">${money(c.monthly_fee)}, ${c.fee_due < today() ? 'overdue since' : 'due'} ${nice(c.fee_due)}</div></div></div>`).join('') || '<p class="sub">Nothing due in the next 7 days.</p>'}</section>`}`;
 }
 
+const BIO_LINES = [
+  'I help beginners start training safely.',
+  'I focus on fat loss with simple, steady habits.',
+  'I teach correct form before adding weight.',
+  'I make a plan to suit your goal and daily routine.',
+  'I track your progress and adjust your plan.'
+];
 const CHOICES = {
   skills: ['Strength', 'Fat loss', 'Muscle gain', 'Yoga', 'CrossFit', 'Cardio'],
   slots: ['Early morning', 'Morning', 'Afternoon', 'Evening', 'Weekends'],
@@ -276,6 +288,9 @@ async function myProfileView() {
   <section class="panel" data-step="1"><h2>About you</h2>
     <div class="photo">${t.photo_url ? `<img class="ava" src="${esc(t.photo_url)}" alt="">` : '<span class="ava empty" aria-hidden="true">+</span>'}<label>Your photo<input type="file" name="photo" accept="image/*"></label></div>
     <div class="fields">${field('First name', 'first_name', capName(t.name).split(' ')[0], 'text', 'required data-cap autocapitalize="words" ' + hint('Rahul'))}${field('Surname', 'surname', capName(t.name).split(' ').slice(1).join(' '), 'text', 'required data-cap autocapitalize="words" ' + hint('Sharma'))}${field('Mobile number', 'phone', t.phone, 'tel', 'required pattern="\\+?[0-9 ]{10,15}" ' + hint('98765 43210'))}${field('Years of experience', 'years', t.years || 0, 'number', 'min="0" max="70"')}</div>
+    <h2>About me</h2><p class="sub">Tap a sentence to add it, then change the words if you like.</p>
+    <div class="suggest">${BIO_LINES.map(x => `<button type="button" data-act="bio-line">${x}</button>`).join('')}</div>
+    <label>About me<textarea name="bio" maxlength="2000" placeholder="How you help people">${esc(t.bio)}</textarea></label>
     <h2>Your social pages</h2><p class="sub">Optional. Add them only if you have them.</p>
     <div class="fields">${field('Instagram', 'instagram', t.instagram, 'text', hint('Username or page link'))}${field('Facebook', 'facebook', t.facebook, 'text', hint('Page or profile link'))}</div>
     <p class="acts">${next(2)}</p></section>
@@ -292,7 +307,6 @@ async function myProfileView() {
   <section class="panel" data-step="4" hidden><h2>Price per month</h2>
     <div class="fields">${field('Personal training (₹)', 'price_personal', price('Personal training'), 'number', 'min="0" ' + hint('6000'))}${field('Online coaching (₹)', 'price_online', price('Online coaching'), 'number', 'min="0" ' + hint('2500'))}</div>
     <details><summary>Add more details (optional)</summary>
-      ${box('About me', 'bio', t.bio, 'How you train people')}
       ${box('Other services', 'services', others, 'Diet plan = 1500')}
       <div class="fields">${field('Gym timings', 'gym_timing', t.gym_timing)}${field('Profile link name', 'slug', t.slug, 'text', 'pattern="[a-z0-9\\-]{3,40}" title="3 to 40 small letters, numbers or -" ' + hint('Made from your name'))}</div></details>
     <p class="acts">${back(3)}</p></section>
@@ -507,6 +521,11 @@ const login = () => run(sb.auth.signInWithOAuth({ provider: 'google', options: {
 async function act(button) {
   const { act: what, id, to } = button.dataset;
   if (what === 'login') return login();
+  if (what === 'bio-line') {
+    const bio = button.closest('form').elements.bio, line = button.textContent;
+    if (!bio.value.includes(line)) bio.value = `${bio.value.trim()} ${line}`.trim().slice(0, 2000);
+    return;
+  }
   if (what === 'admin-tab') { adminFilter.status = to; applyAdminFilter(); return; }
   if (what === 'add-entry') {
     const box = button.closest('[data-step]').querySelector(`[data-entries="${button.dataset.kind}"]`);

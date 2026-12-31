@@ -206,3 +206,9 @@ form .save:not(.last){display:none}
 .social small{color:#666;font-size:13px}
 .social em{font-style:normal;opacity:.5}
 :root[data-theme=game] :is(.social,.social i){border-radius:0}
+.preview{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;padding:12px 18px;border:1px dashed var(--acc);border-radius:18px;background:var(--soft);font-weight:600}
+.as-preview .lux .acts{display:none}
+.suggest{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.suggest button{font-weight:500;text-align:left}
+.bookbar{display:none}
+@media(max-width:700px){.bookbar{display:block;position:sticky;bottom:10px;z-index:4;margin:16px 0}.bookbar button{width:100%;box-shadow:0 12px 28px -12px rgba(0,0,0,.5)}}
